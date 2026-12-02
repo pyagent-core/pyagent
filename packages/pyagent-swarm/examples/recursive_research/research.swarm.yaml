@@ -1,0 +1,56 @@
+# PyAgent Swarm blueprint — recursive research (§16.1).
+#
+# api_version pyagent/v2alpha1, workflow recursive-research, version 1.0.0.
+# Provider model is a placeholder: replace YOUR_TOOL_CAPABLE_MODEL with a
+# real tool-capable model before running against a live provider. The
+# Phase 1 local example (run_example.py) uses MockModelDriver and never
+# calls a provider.
+api_version: pyagent/v2alpha1
+workflow: recursive-research
+version: 1.0.0
+provider_model: YOUR_TOOL_CAPABLE_MODEL
+
+swarm:
+  mode: managed
+  storage: sqlite
+  storage_path: .pyagent-swarm/runs.db
+  context: isolated
+
+limits:
+  max_depth: 3
+  max_descendants: 12
+  max_active_executions: 4
+  max_attempts_per_task: 2
+  total_tokens: 100000
+  deadline_seconds: 600
+
+children_ownership: structured
+on_parent_cancel: cancel
+
+requires:
+  - spawn_admission
+  - tool_admission
+  - usage_accounting
+
+protocol: research-report/v1
+completion_validator: source-reference-check/v1
+
+agents:
+  - name: coordinator
+    version: 1.0.0
+    backend: native
+    protocol: research-report/v1
+    tools:
+      - search
+      - fetch
+    may_spawn:
+      - researcher
+  - name: researcher
+    version: 1.0.0
+    backend: deepagents
+    protocol: research-report/v1
+    tools:
+      - search
+      - fetch
+    may_spawn:
+      - researcher
