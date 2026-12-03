@@ -191,3 +191,59 @@ def test_check_permissions_subset_ok_and_rejection():
         PolicyEngine.check_permissions(
             frozenset({"read", "delete"}), frozenset({"read"})
         )
+
+
+# ---------------------------------------------------------------------------
+# Registry admission via the policy engine (Phase 2, plan §9)
+# ---------------------------------------------------------------------------
+
+
+def test_policy_admit_requires_live_registration_when_registry_wired():
+    from pyagent_swarm.registry import (
+        RegistrationRequest,
+        Registry,
+    )
+
+    definition = _definition()
+    registry = Registry(
+        approved_definitions=frozenset({definition.digest}),
+        allowed_namespaces=frozenset({"demo"}),
+    )
+    ledger = _ledger()
+    engine = PolicyEngine(ledger, registry=registry)
+    parent = Task(id="parent_1", run_id="run1", tenant="tenant_1")
+    # No registration yet: admission is refused.
+    with pytest.raises(AdmissionError, match="no live registration"):
+        engine.admit(
+            parent, definition, ChildLimits(max_tokens=100), depth=1,
+            permissions=frozenset(),
+        )
+    # Register the agent; admission now passes.
+    token = registry.issue_bootstrap("tenant_1")
+    registry.register(
+        token,
+        RegistrationRequest(
+            tenant="tenant_1",
+            principal="host-1",
+            namespace=definition.namespace,
+            name=definition.name,
+            version=definition.version,
+            definition_digest=definition.digest,
+            locator="local://child-1",
+            protocols=frozenset({"research-report/v1"}),
+        ),
+    )
+    engine.admit(
+        parent, definition, ChildLimits(max_tokens=100), depth=1,
+        permissions=frozenset(),
+    )
+
+
+def test_policy_admit_without_registry_preserves_phase_1_behaviour():
+    ledger = _ledger()
+    engine = PolicyEngine(ledger)
+    parent = Task(id="parent_1", run_id="run1", tenant="tenant_1")
+    engine.admit(
+        parent, _definition(), ChildLimits(max_tokens=100), depth=1,
+        permissions=frozenset(),
+    )

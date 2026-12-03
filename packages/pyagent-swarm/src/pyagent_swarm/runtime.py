@@ -9,7 +9,8 @@ on top of the sibling components:
 - ``messaging`` — EventBus fan-out and MailboxRouter delivery.
 - ``context`` — isolated ChildContext construction for spawned agents.
 - ``storage`` — RunStore persistence (in-memory by default, SQLite optional).
-- ``backends`` — AgentBackend execution (NativeBackend + MockModelDriver here).
+- ``backends`` — AgentBackend execution (NativeBackend, plus the real
+  DeepAgentsBackend when the ``deepagents`` extra is installed).
 - ``spec`` — SwarmPlan blueprints (``from_spec`` / ``from_blueprint``).
 
 Design notes (see BUILD_NOTES.md for the full list):
@@ -56,7 +57,7 @@ from concurrent.futures import wait as _futures_wait
 from dataclasses import fields as _dataclass_fields
 from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from pyagent_swarm.backends.native import MockModelDriver, NativeBackend
 from pyagent_swarm.context import ChildContext, build_child_context, summarize_result
@@ -78,13 +79,14 @@ from pyagent_swarm.contracts import (
     TaskResult,
     TaskSpec,
     TaskState,
+    UnsupportedCapabilityError,
     UsageReceipt,
     canonical_digest,
     new_id,
     utcnow,
 )
 from pyagent_swarm.messaging import Event, EventBus, MailboxRouter
-from pyagent_swarm.policy import AllocationLedger, PolicyEngine
+from pyagent_swarm.policy import AllocationLedger, PolicyEngine, RegistrationChecker
 from pyagent_swarm.protocols import (
     TaskLifecycle,
     research_report_v1,
@@ -113,6 +115,23 @@ _TERMINAL_STATES: frozenset[TaskState] = frozenset(
 _DEFAULT_PROTOCOL = "research-report/v1"
 _ROOT_DEFINITION_ID = "root@1.0.0"
 _SESSION_AUTHORITY = frozenset({"spawn", "send", "wait", "cancel"})
+
+
+def _is_postgres_dsn(value: str) -> bool:
+    """True when ``value`` is a PostgreSQL DSN rather than a file path."""
+    lowered = value.strip().lower()
+    if lowered.startswith(("postgres://", "postgresql://")):
+        return True
+    return "host=" in lowered and "dbname=" in lowered
+
+
+def _is_deepagents_backend(backend: Any) -> bool:
+    """True when ``backend`` is a real DeepAgentsBackend instance."""
+    try:
+        from pyagent_swarm.backends.deepagents import DeepAgentsBackend
+    except ImportError:
+        return False
+    return isinstance(backend, DeepAgentsBackend)
 
 
 def _construct(cls: type, **kwargs: Any) -> Any:
@@ -188,7 +207,7 @@ def _default_child_limits() -> ChildLimits:
     return ChildLimits(max_tokens=20000)
 
 
-def _mock_research_handler(context: ChildContext, task: Task) -> dict:
+def _mock_research_handler(context: ChildContext, task: Task) -> dict[str, Any]:
     """Phase 1 local stand-in handler for ``deepagents`` researcher definitions.
 
     DeepAgentsBackend refuses by design until Phase 4, so the native mock
@@ -212,7 +231,7 @@ def _mock_research_handler(context: ChildContext, task: Task) -> dict:
     }
 
 
-def _default_root_output(task_input: Any) -> dict:
+def _default_root_output(task_input: Any) -> dict[str, Any]:
     return {"summary": str(task_input), "sources": []}
 
 
@@ -227,7 +246,7 @@ _EXAMPLE_SOURCES = [
 
 def recursive_research_coordinator_handler(
     runtime: SwarmRuntime, researcher: AgentDefinition
-) -> Callable[[ChildContext, Task], dict]:
+) -> Callable[[ChildContext, Task], dict[str, Any]]:
     """Coordinator handler for the shipped ``recursive-research`` workflow.
 
     Spawns one researcher, waits for it, and returns the combined
@@ -235,7 +254,7 @@ def recursive_research_coordinator_handler(
     one recursively spawning child, shared limits, structured results.
     """
 
-    def handler(context: ChildContext, task: Task) -> dict:
+    def handler(context: ChildContext, task: Task) -> dict[str, Any]:
         session = runtime.session_for(task)
         handle = session.spawn(
             researcher,
@@ -258,14 +277,14 @@ def recursive_research_coordinator_handler(
 
 def recursive_researcher_handler(
     runtime: SwarmRuntime, researcher: AgentDefinition
-) -> Callable[[ChildContext, Task], dict]:
+) -> Callable[[ChildContext, Task], dict[str, Any]]:
     """Researcher handler for the shipped ``recursive-research`` workflow.
 
     Spawns one deeper researcher while depth < 2, else answers directly
     as a leaf. Both cases return a well-formed research-report/v1 output.
     """
 
-    def handler(context: ChildContext, task: Task) -> dict:
+    def handler(context: ChildContext, task: Task) -> dict[str, Any]:
         question = context.task_input.get("question", "")
         if task.depth < 2:
             session = runtime.session_for(task)
@@ -309,11 +328,16 @@ class SwarmRuntime:
         principal: str = "host",
         limits: RunLimits | None = None,
         max_active_executions: int | None = None,
+        registry: RegistrationChecker | None = None,
     ) -> None:
         self.store: RunStore = store if store is not None else InMemoryRunStore()
         self.backend: AgentBackend = (
             backend if backend is not None else NativeBackend(MockModelDriver())
         )
+        # Optional Phase 2 registry: when present, PolicyEngine requires a
+        # live registration for every delegated definition (plan §9).
+        # Without one, Phase 1 behaviour is preserved.
+        self._registry = registry
         self.tenant = tenant
         self.principal = principal
         self.limits: RunLimits = limits if limits is not None else _default_run_limits()
@@ -337,7 +361,7 @@ class SwarmRuntime:
         self._task_definition: dict[str, AgentDefinition] = {}
         self._granted: dict[str, frozenset[str]] = {}
         self._task_limits: dict[str, ChildLimits] = {}
-        self._futures: dict[str, Future] = {}
+        self._futures: dict[str, Future[TaskResult]] = {}
         self._results: dict[str, TaskResult] = {}
         self._summaries: dict[str, str] = {}
         self._cancelled: set[str] = set()
@@ -351,7 +375,9 @@ class SwarmRuntime:
     # -- definitions -----------------------------------------------------
 
     def register_definition(
-        self, definition: AgentDefinition, handler: Callable | None = None
+        self,
+        definition: AgentDefinition,
+        handler: Callable[[ChildContext, Task], dict[str, Any]] | None = None,
     ) -> None:
         """Register an agent definition, optionally with a local handler.
 
@@ -378,7 +404,7 @@ class SwarmRuntime:
 
     def create_run(
         self,
-        input: dict,
+        input: dict[str, Any],
         limits: RunLimits | None = None,
         principal: str | None = None,
         idempotency_key: str | None = None,
@@ -426,7 +452,7 @@ class SwarmRuntime:
             self._runs[run.id] = run
             self._tasks[root.id] = root
             self._ledgers[run.id] = ledger
-            self._policies[run.id] = PolicyEngine(ledger)
+            self._policies[run.id] = PolicyEngine(ledger, registry=self._registry)
             # Bare root: session authority only. _granted_for() grants the
             # host union while no definition executes the root, and the
             # executing definition's tools once run() assigns one.
@@ -437,6 +463,9 @@ class SwarmRuntime:
             )
             if idempotency_key is not None:
                 self._run_idempotency[idempotency_key] = run.id
+        # Register the root with the mailbox router so peer-policy checks
+        # know it (Phase 2: tasks must be registered to send/receive).
+        self.mailbox_router.register_task(root.id, None)
         self._emit(
             "swarm.run.created",
             run.id,
@@ -463,7 +492,7 @@ class SwarmRuntime:
         return SwarmSession(self, task, _SESSION_AUTHORITY)
 
     def run(
-        self, workflow: str, input: dict, idempotency_key: str | None = None
+        self, workflow: str, input: dict[str, Any], idempotency_key: str | None = None
     ) -> TaskResult:
         """Run a workflow synchronously and return the root task's result.
 
@@ -512,13 +541,24 @@ class SwarmRuntime:
 
     @classmethod
     def from_spec(
-        cls, plan: SwarmPlan, store: RunStore | None = None, tenant: str = "default"
+        cls,
+        plan: SwarmPlan,
+        store: RunStore | None = None,
+        tenant: str = "default",
+        model: Any | None = None,
+        backend: AgentBackend | None = None,
     ) -> SwarmRuntime:
         """Build a runtime from a compiled SwarmPlan.
 
-        Researcher definitions whose backend is ``deepagents`` are
-        registered with the native mock handler — the Phase 1 local
-        stand-in, because DeepAgentsBackend refuses by design until Phase 4.
+        Definitions whose backend is ``deepagents`` run on the real
+        :class:`DeepAgentsBackend` when one is available: either the
+        caller passes it as ``backend``, or a ``model`` is given and
+        the ``deepagents`` extra is installed (pinned
+        ``deepagents==0.7.44``), in which case the backend is built
+        here with a delegate that turns ``swarm_spawn`` into admitted
+        Swarm children. Without a model or the SDK, deepagents
+        definitions fall back to the native mock handler — the Phase 1
+        local stand-in — so specs still run without the extra.
 
         For the shipped ``recursive-research`` workflow only, the
         coordinator and researcher also get the canonical example
@@ -530,12 +570,21 @@ class SwarmRuntime:
         limits = _construct(RunLimits, **(getattr(plan, "limits", None) or {}))
         if store is None:
             store = cls._store_for_plan(plan)
-        runtime = cls(store=store, tenant=tenant, limits=limits)
+        runtime = cls(store=store, tenant=tenant, limits=limits, backend=backend)
         agents = list(getattr(plan, "agents", None) or [])
         is_example = getattr(plan, "workflow", None) == "recursive-research"
         researcher = next(
             (d for d in agents if d.name != "coordinator"), None
         )
+        has_deepagents = any(
+            (getattr(d, "backend", None) or "native") == "deepagents" for d in agents
+        )
+        real_deep_backend = False
+        if has_deepagents:
+            if backend is not None:
+                real_deep_backend = _is_deepagents_backend(backend)
+            elif model is not None:
+                real_deep_backend = cls._attach_deepagents_backend(runtime, model)
         for definition in agents:
             backend_name = getattr(definition, "backend", None) or "native"
             if is_example and definition.name == "coordinator" and researcher is not None:
@@ -551,17 +600,86 @@ class SwarmRuntime:
                     handler=recursive_researcher_handler(runtime, definition),
                 )
             elif backend_name == "deepagents":
-                runtime.register_definition(definition, handler=_mock_research_handler)
+                if real_deep_backend:
+                    # The real backend executes the definition; no mock.
+                    runtime.register_definition(definition)
+                else:
+                    runtime.register_definition(definition, handler=_mock_research_handler)
             else:
                 runtime.register_definition(definition)
         return runtime
 
     @staticmethod
+    def _attach_deepagents_backend(runtime: SwarmRuntime, model: Any) -> bool:
+        """Swap in a real DeepAgentsBackend; True when the swap happened.
+
+        The delegate closure turns a ``swarm_spawn`` call into an
+        admitted Swarm child via the runtime's own session, so Deep
+        Agents delegation stays under admission and budget controls.
+        Returns False (and leaves the native backend in place) when
+        the SDK is not installed or its version is not the pinned one.
+        """
+        try:
+            from pyagent_swarm.backends.deepagents import DeepAgentsBackend
+        except ImportError:
+            return False
+        if not DeepAgentsBackend.check()["installed"]:
+            return False
+
+        def delegate(
+            *,
+            parent_task_id: str,
+            definition_id: str,
+            task_input: dict[str, Any],
+            limits: dict[str, Any],
+            idempotency_key: str | None,
+        ) -> dict[str, Any]:
+            parent = runtime.get_task(parent_task_id)
+            if parent is None:
+                raise AdmissionError(f"unknown parent task {parent_task_id}")
+            session = runtime.session_for(parent)
+            definition = runtime.definitions[definition_id]
+            handle = session.spawn(
+                definition,
+                TaskSpec(input=task_input, protocol=_DEFAULT_PROTOCOL),
+                limits=ChildLimits(max_tokens=limits["max_tokens"]),
+                idempotency_key=idempotency_key,
+            )
+            results = session.wait([handle], mode="all", timeout=120)
+            output = dict(results[0].output or {})
+            output["task_id"] = handle.task_id
+            return output
+
+        native = runtime.backend if isinstance(runtime.backend, NativeBackend) else None
+        try:
+            runtime.backend = DeepAgentsBackend(
+                model, delegate=delegate, native_backend=native
+            )
+        except UnsupportedCapabilityError:
+            return False
+        return True
+
+    @staticmethod
     def _store_for_plan(plan: SwarmPlan) -> RunStore:
-        """Use the plan's sqlite storage path; else an in-memory store."""
+        """Use the plan's storage path; else an in-memory store.
+
+        A Postgres DSN selects PostgresRunStore (Phase 3); any other
+        path is a SQLite file path.
+        """
         path = getattr(plan, "storage_path", None)
         if not path or path == ":memory:":
             return InMemoryRunStore()
+        if _is_postgres_dsn(path):
+            try:
+                from pyagent_swarm.postgres_store import PostgresRunStore
+
+                # PostgresRunStore implements the RunStore interface
+                # without subclassing it (postgres_store.py is outside
+                # this change); the cast records that structural match
+                # and is erased at runtime.
+                return cast("RunStore", PostgresRunStore(path))
+            except Exception:
+                return InMemoryRunStore()
         try:
             parent = Path(path).parent
             if str(parent) not in ("", "."):
@@ -572,12 +690,17 @@ class SwarmRuntime:
 
     @classmethod
     def from_blueprint(
-        cls, path: str, store: RunStore | None = None, tenant: str = "default"
+        cls,
+        path: str,
+        store: RunStore | None = None,
+        tenant: str = "default",
+        model: Any | None = None,
+        backend: AgentBackend | None = None,
     ) -> SwarmRuntime:
         """Load a blueprint file, compile it, and build a runtime."""
-        spec: dict = load_spec_file(path)
+        spec: dict[str, Any] = load_spec_file(path)
         plan = compile_spec(spec)
-        return cls.from_spec(plan, store=store, tenant=tenant)
+        return cls.from_spec(plan, store=store, tenant=tenant, model=model, backend=backend)
 
 
     def _granted_for(self, task: Task) -> frozenset[str]:
@@ -703,6 +826,9 @@ class SwarmRuntime:
             self._children.setdefault(parent_task.id, set()).add(task.id)
             self._granted[task.id] = child_granted
             self._task_limits[task.id] = capped
+            # Register the child with the mailbox router (Phase 2 peer
+            # policy is checked against this parent/child tree).
+            self.mailbox_router.register_task(task.id, parent_task.id)
             ledger.record_descendant()
             if idempotency_key is not None:
                 key = (parent_task.run_id, idempotency_key)
@@ -762,7 +888,7 @@ class SwarmRuntime:
         ledger = self._ledgers.get(task.run_id)
         if ledger is not None:
             ledger.increment_active_executions()
-        output: dict = {}
+        output: dict[str, Any] = {}
         usage = _zero_usage()
         error: str | None = None
         try:
@@ -852,8 +978,8 @@ class SwarmRuntime:
         self,
         task: Task,
         state: TaskState,
-        output: dict,
-        usage: dict,
+        output: dict[str, Any],
+        usage: dict[str, int],
         error: str | None,
         receipt_id: str | None,
         *,
@@ -1096,14 +1222,14 @@ class SwarmRuntime:
             self._tasks[task_id] = task
         return task
 
-    def task_tree(self, run_id: str) -> dict:
+    def task_tree(self, run_id: str) -> dict[str, Any]:
         """Nested ``{"task": Task, "children": [...]}`` tree for a run."""
         tasks = self._tasks_for_run(run_id)
         by_parent: dict[str | None, list[Task]] = {}
         for task in tasks:
             by_parent.setdefault(getattr(task, "parent_id", None), []).append(task)
 
-        def build(task: Task) -> dict:
+        def build(task: Task) -> dict[str, Any]:
             return {
                 "task": task,
                 "children": [build(child) for child in by_parent.get(task.id, [])],
@@ -1120,7 +1246,7 @@ class SwarmRuntime:
         """Indented rendering of a run's task tree with state + summary."""
         lines: list[str] = []
 
-        def render(node: dict, indent: int) -> None:
+        def render(node: dict[str, Any], indent: int) -> None:
             task = node["task"]
             if task is None:
                 for child in node["children"]:
@@ -1174,7 +1300,7 @@ class SwarmRuntime:
         self.store.save_task(new_task)
         return new_task
 
-    def _settle(self, task: Task, usage: dict) -> None:
+    def _settle(self, task: Task, usage: dict[str, int]) -> None:
         ledger = self._ledgers.get(task.run_id)
         if ledger is None:
             return
@@ -1182,7 +1308,9 @@ class SwarmRuntime:
             task.id, usage["input_tokens"] + usage["output_tokens"], usage["price_minor"]
         )
 
-    def _emit(self, event_type: str, run_id: str, task_id: str, payload: dict) -> None:
+    def _emit(
+        self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]
+    ) -> None:
         """Fan an event out to the EventBus (best-effort telemetry)."""
         # Event fan-out must never fail the task.
         with contextlib.suppress(Exception):
@@ -1242,7 +1370,7 @@ class SwarmSession:
                     )
         raise AdmissionError("remote delegation not enabled in Phase 1")
 
-    def send(self, handle: TaskHandle, message: dict) -> None:
+    def send(self, handle: TaskHandle, message: dict[str, Any]) -> None:
         """Send a message to a child task via its mailbox.
 
         The envelope carries the §11 fields. Mailbox refusals (a full

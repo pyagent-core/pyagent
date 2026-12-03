@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from pyagent_swarm.cli import main
-from pyagent_swarm.contracts import SwarmError, Task, TaskState
+from pyagent_swarm.contracts import AgentDefinition, SwarmError, Task, TaskState
 from pyagent_swarm.spec import (
     compile_spec,
     default_recursive_research_spec,
@@ -263,8 +263,283 @@ def test_cli_tasks_cancel_unknown_task(tmp_path, capsys):
 
 
 # ---------------------------------------------------------------------------
-# `run` command: §16.2 / §16.4 end-to-end with the shipped example spec
+# CLI: agents list / leases list from a registry snapshot (Phase 2, §16.4)
 # ---------------------------------------------------------------------------
+
+
+def _write_registry_snapshot(tmp_path, lease_past: bool = False):
+    from datetime import UTC, datetime
+
+    from pyagent_swarm.contracts import Capability
+    from pyagent_swarm.registry import (
+        RegistrationRequest,
+        Registry,
+    )
+
+    definition = AgentDefinition.create(
+        namespace="pyagent",
+        name="researcher",
+        version="1.0.0",
+        backend="native",
+        instructions="research",
+        tools=("search",),
+        protocols=("research-report/v1",),
+    )
+    registry = Registry(
+        approved_definitions=frozenset({definition.digest}),
+        allowed_namespaces=frozenset({"pyagent"}),
+        lease_seconds=60,
+    )
+    now = datetime(2020, 1, 1, 12, 0, 0, tzinfo=UTC) if lease_past else None
+    token = registry.issue_bootstrap("tenant_1")
+    registry.register(
+        token,
+        RegistrationRequest(
+            tenant="tenant_1",
+            principal="host-1",
+            namespace="pyagent",
+            name="researcher",
+            version="1.0.0",
+            definition_digest=definition.digest,
+            locator="local://researcher-1",
+            protocols=frozenset({"research-report/v1"}),
+            verified_capabilities=frozenset({Capability.SPAWN_ADMISSION}),
+        ),
+        now=now,
+    )
+    path = tmp_path / "registry.json"
+    registry.dump_snapshot(path)
+    return path
+
+
+def test_cli_agents_list_from_registry(tmp_path, capsys):
+    path = _write_registry_snapshot(tmp_path)
+    assert main(["agents", "list", "--registry", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "pyagent/researcher@1.0.0" in out
+    assert "tenant=tenant_1" in out
+    assert "readiness=ready" in out
+    assert "spawn_admission" in out
+
+
+def test_cli_agents_list_registry_empty(tmp_path, capsys):
+    from pyagent_swarm.registry import Registry
+
+    path = tmp_path / "registry.json"
+    Registry().dump_snapshot(path)
+    assert main(["agents", "list", "--registry", str(path)]) == 0
+    assert "no agents registered" in capsys.readouterr().out
+
+
+def test_cli_agents_list_registry_missing_file(tmp_path, capsys):
+    missing = tmp_path / "missing.json"
+    assert main(["agents", "list", "--registry", str(missing)]) != 0
+    assert "no registry snapshot" in capsys.readouterr().err
+
+
+def test_cli_leases_list(tmp_path, capsys):
+    path = _write_registry_snapshot(tmp_path)
+    assert main(["leases", "list", "--registry", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "tenant=tenant_1" in out
+    assert "incarnation=1" in out
+    assert "status=ready" in out
+    assert "locator=local://researcher-1" in out
+
+
+def test_cli_leases_list_filters_by_status_and_tenant(tmp_path, capsys):
+    path = _write_registry_snapshot(tmp_path, lease_past=True)
+    # The lease expired in 2020: ready filter shows nothing.
+    assert (
+        main(["leases", "list", "--registry", str(path), "--status", "ready"])
+        == 0
+    )
+    assert "no leases match" in capsys.readouterr().out
+    assert (
+        main(["leases", "list", "--registry", str(path), "--status", "expired"])
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "status=expired" in out
+    assert (
+        main(
+            [
+                "leases",
+                "list",
+                "--registry",
+                str(path),
+                "--tenant",
+                "tenant_2",
+            ]
+        )
+        == 0
+    )
+    assert "no leases match" in capsys.readouterr().out
+
+
+def test_cli_leases_list_missing_snapshot(tmp_path, capsys):
+    missing = tmp_path / "missing.json"
+    assert main(["leases", "list", "--registry", str(missing)]) != 0
+    assert "no registry snapshot" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# CLI: mailboxes list / budgets show from a store (Phase 2, §16.4)
+# ---------------------------------------------------------------------------
+
+
+def _seed_store_with_run(tmp_path):
+    from pyagent_swarm.contracts import (
+        MessageEnvelope,
+        Run,
+        RunLimits,
+        UsageReceipt,
+    )
+
+    path = tmp_path / "runs.db"
+    store = SqliteRunStore(path)
+    store.save_run(
+        Run(
+            id="run-1",
+            tenant="tenant_1",
+            principal="host",
+            root_task_id="task-root",
+            limits=RunLimits(total_tokens=1000, total_cost_minor=500),
+        )
+    )
+    store.save_task(Task(id="task-root", run_id="run-1", state=TaskState.RUNNING))
+    store.save_task(
+        Task(
+            id="task-child",
+            run_id="run-1",
+            parent_id="task-root",
+            state=TaskState.RUNNING,
+        )
+    )
+    store.save_message(
+        MessageEnvelope(
+            message_id="msg_1",
+            run_id="run-1",
+            task_id="task-child",
+            sender="task-root",
+            recipient="task-child",
+            kind="request",
+            payload={"text": "work"},
+        )
+    )
+    store.save_message(
+        MessageEnvelope(
+            message_id="msg_2",
+            run_id="run-1",
+            task_id="task-child",
+            sender="task-root",
+            recipient="task-child",
+            kind="request",
+            payload={"text": "more work"},
+        )
+    )
+    store.save_receipt(
+        UsageReceipt(
+            id="rcpt_1",
+            operation_id="att_1",
+            attempt_id="att_1",
+            task_id="task-child",
+            input_tokens=100,
+            output_tokens=50,
+            price_minor=25,
+        )
+    )
+    store.close()
+    return path
+
+
+def test_cli_mailboxes_list(tmp_path, capsys):
+    path = _seed_store_with_run(tmp_path)
+    assert (
+        main(["mailboxes", "list", "--store", str(path), "--run", "run-1"]) == 0
+    )
+    out = capsys.readouterr().out
+    assert "task-root" in out
+    assert "task-child" in out
+    assert "2 message(s)" in out
+    assert "msg_1" in out
+    assert "msg_2" in out
+    assert "kind=request" in out
+    assert "sender=task-root" in out
+
+
+def test_cli_mailboxes_list_single_task(tmp_path, capsys):
+    path = _seed_store_with_run(tmp_path)
+    assert (
+        main(
+            [
+                "mailboxes",
+                "list",
+                "--store",
+                str(path),
+                "--run",
+                "run-1",
+                "--task",
+                "task-root",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "task-root" in out
+    assert "0 message(s)" in out
+    assert "msg_1" not in out
+
+
+def test_cli_mailboxes_list_unknown_task(tmp_path, capsys):
+    path = _seed_store_with_run(tmp_path)
+    assert (
+        main(
+            [
+                "mailboxes",
+                "list",
+                "--store",
+                str(path),
+                "--run",
+                "run-1",
+                "--task",
+                "task-nope",
+            ]
+        )
+        != 0
+    )
+    assert "not found" in capsys.readouterr().err
+
+
+def test_cli_mailboxes_list_missing_store(tmp_path, capsys):
+    missing = tmp_path / "missing.db"
+    assert (
+        main(["mailboxes", "list", "--store", str(missing), "--run", "run-1"])
+        != 0
+    )
+    assert "no durable store" in capsys.readouterr().err
+
+
+def test_cli_budgets_show(tmp_path, capsys):
+    path = _seed_store_with_run(tmp_path)
+    assert main(["budgets", "show", "--store", str(path), "--run", "run-1"]) == 0
+    out = capsys.readouterr().out
+    assert "run run-1" in out
+    assert "tenant=tenant_1" in out
+    assert "tasks: 2" in out
+    assert "total_tokens=1000" in out
+    assert "settled: tokens=150" in out
+    assert "cost_minor=25" in out
+    assert "remaining: tokens=850" in out
+    assert "reservations live in the runtime ledger" in out
+
+
+def test_cli_budgets_show_unknown_run(tmp_path, capsys):
+    path = _seed_store_with_run(tmp_path)
+    assert (
+        main(["budgets", "show", "--store", str(path), "--run", "run-9"]) != 0
+    )
+    assert "not found" in capsys.readouterr().err
 
 
 def test_cli_run_recursive_research_end_to_end(tmp_path, capsys):

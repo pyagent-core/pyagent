@@ -9,7 +9,7 @@ RuntimeAdapter) and §14 (Deep Agents capability contract).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from .deepagents import DeepAgentsBackend
 from .native import ModelDriver, NativeBackend
@@ -42,8 +42,8 @@ class BackendResult:
     the backend produced no resumable checkpoint.
     """
 
-    output: dict = field(default_factory=dict)
-    usage: dict = field(default_factory=_zero_usage)
+    output: dict[str, Any] = field(default_factory=dict)
+    usage: dict[str, int] = field(default_factory=_zero_usage)
     checkpoint_ref: str | None = None
     backend_id: str = ""
 
@@ -63,4 +63,13 @@ class AgentBackend(Protocol):
         context: ChildContext,
     ) -> BackendResult:
         """Execute ``attempt`` and return its result."""
+        ...
+
+    def register_handler(self, definition_id: str, handler: Any) -> None:
+        """Register a local handler for ``definition_id``.
+
+        The runtime calls this for definitions that ship a local
+        handler; backends that run real agents forward it to their
+        native fallback so mixed-backend runtimes keep working.
+        """
         ...

@@ -86,8 +86,8 @@ class SwarmSpec:
     storage: str = "sqlite"
     storage_path: str = ".pyagent-swarm/runs.db"
     context: str = "isolated"
-    limits: dict = field(default_factory=lambda: dict(_DEFAULT_LIMITS))
-    agents: list[dict] = field(default_factory=list)
+    limits: dict[str, int] = field(default_factory=lambda: dict(_DEFAULT_LIMITS))
+    agents: list[dict[str, Any]] = field(default_factory=list)
     protocol: str = "research-report/v1"
     children_ownership: str = "structured"
     on_parent_cancel: str = "cancel"
@@ -109,7 +109,7 @@ class SwarmPlan:
     version: str
     agents: list[AgentDefinition]
     protocol: ProtocolProfile
-    limits: dict
+    limits: dict[str, int]
     storage_path: str
 
 
@@ -126,7 +126,7 @@ def _resolve_protocol(protocol_id: str) -> ProtocolProfile:
     return profile
 
 
-def _validated_limits(raw: Any) -> dict:
+def _validated_limits(raw: Any) -> dict[str, int]:
     """Merge ``raw`` limits over the §16.1 defaults and range-check them."""
     if raw is None:
         raw = {}
@@ -151,7 +151,7 @@ def _validated_limits(raw: Any) -> dict:
     return limits
 
 
-def compile_spec(spec: dict) -> SwarmPlan:
+def compile_spec(spec: dict[str, Any]) -> SwarmPlan:
     """Validate a raw spec dict and compile it into a :class:`SwarmPlan`.
 
     Validates the ``api_version`` prefix, a non-empty workflow,
@@ -220,7 +220,7 @@ def compile_spec(spec: dict) -> SwarmPlan:
     )
 
 
-def load_spec_file(path: str | Path) -> dict:
+def load_spec_file(path: str | Path) -> dict[str, Any]:
     """Load a spec file: ``.json`` always works, ``.yaml``/``.yml`` need PyYAML."""
     path = Path(path)
     suffix = path.suffix.lower()
@@ -231,7 +231,7 @@ def load_spec_file(path: str | Path) -> dict:
         if yaml is None:
             raise SwarmError("PyYAML is not installed — use a .json spec file")
         with path.open("r", encoding="utf-8") as handle:
-            data = yaml.safe_load(handle)  # type: ignore[union-attr]
+            data = yaml.safe_load(handle)
     else:
         raise SwarmError(
             f"unsupported spec file type: {path.suffix!r} (use .json or .yaml)"
@@ -243,7 +243,7 @@ def load_spec_file(path: str | Path) -> dict:
     return data
 
 
-def default_recursive_research_spec() -> dict:
+def default_recursive_research_spec() -> dict[str, Any]:
     """The §16.1 recursive-research example spec.
 
     The researcher agent declares the ``deepagents`` backend, which will

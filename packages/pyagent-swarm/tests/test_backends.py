@@ -26,7 +26,6 @@ from pyagent_swarm.context import ChildContext
 from pyagent_swarm.contracts import (
     A2A_UNSUPPORTED,
     MCP_UNSUPPORTED,
-    SPAWN_CONTROL_UNSUPPORTED,
     AgentDefinition,
     Capability,
     SwarmError,
@@ -256,34 +255,20 @@ def test_model_driver_protocol():
 
 
 # ---------------------------------------------------------------------------
-# Deep Agents stub
+# Deep Agents backend (real implementation, plan §14 / Phase 4)
 # ---------------------------------------------------------------------------
 
 
-def test_deepagents_backend_init_raises():
-    with pytest.raises(UnsupportedCapabilityError) as excinfo:
-        DeepAgentsBackend()
-    assert excinfo.value.diagnostic_code == SPAWN_CONTROL_UNSUPPORTED
-    assert excinfo.value.capability == "spawn_admission"
-    assert "Deep Agents" in str(excinfo.value)
-
-
-def test_deepagents_check_reports_not_installed():
-    assert SUPPORTED_VERSION_RANGE is None
+def test_deepagents_check_reports_pinned_version():
+    pytest.importorskip("deepagents")
+    assert SUPPORTED_VERSION_RANGE == "==0.7.44"
     assert DeepAgentsBackend.check() == {
-        "installed": False,
-        "supported_range": None,
-        "diagnostic": SPAWN_CONTROL_UNSUPPORTED,
+        "installed": True,
+        "version": "0.7.44",
+        "supported_range": "==0.7.44",
+        "diagnostic": None,
     }
     assert DeepAgentsBackend.name == "deepagents"
-    assert DeepAgentsBackend.capabilities == frozenset()
-
-
-def test_deepagents_execute_raises_without_instance():
-    backend = DeepAgentsBackend.__new__(DeepAgentsBackend)
-    with pytest.raises(UnsupportedCapabilityError) as excinfo:
-        backend.execute(_attempt(), _definition(), _task(), _context())
-    assert excinfo.value.diagnostic_code == SPAWN_CONTROL_UNSUPPORTED
 
 
 def test_deepagents_spike_notes_cover_five_cases():

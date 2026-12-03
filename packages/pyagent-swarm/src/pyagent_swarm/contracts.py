@@ -24,6 +24,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 __all__ = [
     "A2A_UNSUPPORTED",
@@ -195,7 +196,7 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def canonical_digest(payload: dict) -> str:
+def canonical_digest(payload: dict[str, Any]) -> str:
     """SHA-256 hex digest of ``payload`` as canonical JSON.
 
     Canonical form: keys sorted, ``separators=(",", ":")``. Two dicts
@@ -234,7 +235,7 @@ class AgentDefinition:
     instructions: str
     tools: tuple[str, ...] = ()
     protocols: tuple[str, ...] = ()
-    schemas: dict = field(default_factory=dict)
+    schemas: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def compute_digest(
@@ -268,7 +269,7 @@ class AgentDefinition:
         instructions: str,
         tools: tuple[str, ...] | list[str] = (),
         protocols: tuple[str, ...] | list[str] = (),
-        schemas: dict | None = None,
+        schemas: dict[str, Any] | None = None,
     ) -> AgentDefinition:
         """Create a definition with its digest computed from its content."""
         tools_tuple = tuple(tools)
@@ -385,7 +386,7 @@ class Task:
     protocol: str = ""
     state: TaskState = TaskState.PENDING
     state_version: int = 0
-    result: dict | None = None
+    result: dict[str, Any] | None = None
     error: str | None = None
     depth: int = 0
     owner: str = ""
@@ -430,7 +431,7 @@ class MessageEnvelope:
     causation_id: str | None = None
     sequence: int = 0
     artifact_refs: tuple[str, ...] = ()
-    payload: dict = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
     deadline: datetime | None = None
 
 
@@ -444,7 +445,7 @@ class Artifact:
     size_bytes: int = 0
     owner_tenant: str = ""
     access_policy: str = "private"
-    provenance: dict = field(default_factory=dict)
+    provenance: dict[str, Any] = field(default_factory=dict)
     retention_days: int = 30
 
 
@@ -497,7 +498,7 @@ class TaskHandle:
 class TaskSpec:
     """What a caller asks for when spawning a task."""
 
-    input: dict = field(default_factory=dict)
+    input: dict[str, Any] = field(default_factory=dict)
     protocol: str = ""
     definition: str = ""
 
@@ -510,5 +511,5 @@ class TaskResult:
     status: TaskState = TaskState.SUCCEEDED
     summary: str = ""
     sources: list[str] = field(default_factory=list)
-    output: dict = field(default_factory=dict)
+    output: dict[str, Any] = field(default_factory=dict)
     usage_receipt_ids: list[str] = field(default_factory=list)

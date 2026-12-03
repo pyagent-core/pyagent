@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pyagent-swarm"
 version = "0.1.0"
-description = "Governed runtime for recursive agents — bounded delegation, admission, budget and protocol controls (PyAgent Swarm, Phase 0-1)"
+description = "Governed runtime for recursive agents — bounded delegation, admission, budget and protocol controls (PyAgent Swarm, Phases 0-6)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -17,21 +17,26 @@ authors = [
 dependencies = []
 
 [project.optional-dependencies]
-# Deep Agents version range undecided; see BUILD_NOTES.md. Placeholder only.
-deepagents = []
-postgres = ["psycopg[binary]>=3.2"]
+# Deep Agents: pinned to the version the governed backend was built and
+# tested against (0.7.44, Dec 1, 2026). See BUILD_NOTES.md.
+deepagents = ["deepagents==0.7.44", "langchain-core==1.8.5"]
+# Postgres: tested with psycopg 3.3.9 against PostgreSQL 16.
+postgres = ["psycopg[binary]>=3.2,<3.4"]
 a2a = []
 mcp = []
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "types-PyYAML>=6.0",
+]
 
 [project.urls]
 Homepage = "https://pyagent.org"
 Repository = "https://github.com/pyagent-core/pyagent"
 
 [project.scripts]
-# NOTE: pyagent_swarm.cli does not exist yet in Phase 1 (component D scope
-# is the runtime); the CLI (§16.4) is a separate piece of work. The entry
-# point is declared here so the packaging shape is settled.
 pyagent-swarm = "pyagent_swarm.cli:main"
 
 [tool.hatch.build.targets.wheel]

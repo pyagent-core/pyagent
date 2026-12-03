@@ -12,6 +12,7 @@ Imports only :mod:`pyagent_swarm.contracts` and the standard library.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
 
 from pyagent_swarm.contracts import (
     AdmissionError,
@@ -22,11 +23,33 @@ from pyagent_swarm.contracts import (
     Task,
 )
 
+if TYPE_CHECKING:
+    from datetime import datetime
+
 __all__ = [
     "AllocationLedger",
     "PolicyEngine",
+    "RegistrationChecker",
     "Reservation",
 ]
+
+
+class RegistrationChecker(Protocol):
+    """What the policy engine needs from a registry (plan §9).
+
+    A registry answers one question: is there a live, ready
+    registration for this definition digest in this tenant? The
+    policy engine does not import the registry module — any object
+    with this method (the Phase 2 :class:`Registry` included)
+    satisfies the protocol.
+    """
+
+    def has_live_registration(
+        self,
+        definition_digest: str,
+        tenant: str,
+        now: datetime | None = None,
+    ) -> bool: ...
 
 
 @dataclass
@@ -182,10 +205,21 @@ class PolicyEngine:
     Every check here is a refusal, never a silent cap: callers get an
     :class:`AdmissionError` (or :class:`BudgetError`) naming the rule
     that failed, so the parent can decide what to do instead.
+
+    When a ``registry`` is supplied, admission also requires a live,
+    ready registration for the child's definition digest in the
+    parent's tenant (plan §9: delegation only to registered agents).
+    Without a registry the check is skipped, preserving the Phase 1
+    behaviour for runtimes that have not wired a registry in yet.
     """
 
-    def __init__(self, ledger: AllocationLedger) -> None:
+    def __init__(
+        self,
+        ledger: AllocationLedger,
+        registry: RegistrationChecker | None = None,
+    ) -> None:
         self.ledger = ledger
+        self.registry = registry
 
     def admit(
         self,
@@ -201,6 +235,9 @@ class PolicyEngine:
         Checks, in order: depth against ``max_depth``, descendant
         count against ``max_descendants``, a positive child token
         budget, and the child deadline against the parent deadline.
+        When a registry is configured, a live registration for the
+        child's definition digest in the parent's tenant is also
+        required — an unregistered definition cannot be spawned.
         ``parent_task`` and ``definition`` are accepted for signature
         stability and future checks (e.g. definition allow-listing);
         they do not affect the current verdict. ``permissions`` is the
@@ -230,6 +267,17 @@ class PolicyEngine:
                 f"child deadline {child_limits.deadline_seconds}s exceeds "
                 f"parent deadline {parent_deadline_seconds}s"
             )
+        if self.registry is not None:
+            tenant = parent_task.tenant if parent_task is not None else ""
+            if not self.registry.has_live_registration(
+                definition.digest, tenant
+            ):
+                raise AdmissionError(
+                    f"no live registration for definition "
+                    f"{definition.namespace}/{definition.name}@"
+                    f"{definition.version} in tenant {tenant!r}; "
+                    "register the agent before delegating to it"
+                )
 
     @staticmethod
     def validate_child_limits(
@@ -242,6 +290,7 @@ class PolicyEngine:
         side sets one (a child with no deadline inherits none, and a
         parent with no deadline imposes none).
         """
+        deadline: int | None
         if (
             parent_limits.deadline_seconds is not None
             and child_limits.deadline_seconds is not None

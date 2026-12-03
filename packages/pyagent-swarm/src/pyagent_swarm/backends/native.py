@@ -12,10 +12,10 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 from pyagent_swarm.context import ChildContext
 from pyagent_swarm.contracts import (
@@ -51,7 +51,13 @@ NATIVE_CAPABILITIES: frozenset[Capability] = frozenset(
 )
 
 #: A handler receives the child context and task and returns a result dict.
-Handler = Callable[[ChildContext, Task], dict]
+Handler = Callable[[ChildContext, Task], dict[str, Any]]
+
+#: A legacy text-only callable: takes message dicts, returns text, and
+#: may be synchronous or asynchronous.
+TextCallable = Callable[
+    [list[dict[str, Any]]], str | Coroutine[Any, Any, str]
+]
 
 
 def _zero_usage() -> dict[str, int]:
@@ -59,7 +65,7 @@ def _zero_usage() -> dict[str, int]:
     return {"input_tokens": 0, "output_tokens": 0, "price_minor": 0}
 
 
-def _messages_text(messages: list[dict]) -> str:
+def _messages_text(messages: list[dict[str, Any]]) -> str:
     """Join message contents into the plain text a token estimate reads."""
     parts: list[str] = []
     for message in messages:
@@ -70,7 +76,7 @@ def _messages_text(messages: list[dict]) -> str:
     return "\n".join(parts)
 
 
-def _normalise_usage(usage: dict | None) -> dict[str, int]:
+def _normalise_usage(usage: dict[str, Any] | None) -> dict[str, int]:
     """Coerce a driver usage dict to the three canonical integer keys."""
     usage = usage or {}
     return {
@@ -82,14 +88,14 @@ def _normalise_usage(usage: dict | None) -> dict[str, int]:
 
 def _driver_state(
     task: Task, definition: AgentDefinition, context: ChildContext | None
-) -> dict:
+) -> dict[str, Any]:
     """Build the single driver step state for a task with no handler.
 
     The model sees the definition instructions (system) and the child
     task input from its isolated context (user). ``Task`` carries only
     an input digest, so the raw input comes from ``context.task_input``.
     """
-    task_input: dict = {}
+    task_input: dict[str, Any] = {}
     if context is not None:
         task_input = dict(getattr(context, "task_input", None) or {})
     if not task_input:
@@ -98,7 +104,7 @@ def _driver_state(
             task_input = dict(legacy)
         elif legacy is not None:
             task_input = {"input": str(legacy)}
-    messages: list[dict] = []
+    messages: list[dict[str, Any]] = []
     instructions = getattr(definition, "instructions", "") or ""
     if instructions:
         messages.append({"role": "system", "content": instructions})
@@ -121,7 +127,7 @@ class ToolCall:
     """One structured tool call requested by a model turn."""
 
     name: str
-    arguments: dict = field(default_factory=dict)
+    arguments: dict[str, Any] = field(default_factory=dict)
     call_id: str = ""
 
 
@@ -132,7 +138,7 @@ class ModelTurn:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     stop_reason: str = "stop"
-    usage: dict = field(default_factory=_zero_usage)
+    usage: dict[str, int] = field(default_factory=_zero_usage)
 
 
 @runtime_checkable
@@ -142,7 +148,9 @@ class ModelDriver(Protocol):
     model: str
     supports_tools: bool
 
-    def step(self, state: dict, tools: list[str], limits: dict) -> ModelTurn:
+    def step(
+        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
+    ) -> ModelTurn:
         """Run one model step against ``state`` with ``tools`` under ``limits``."""
         ...
 
@@ -159,11 +167,13 @@ class TextCallableDriver:
     model: str
     supports_tools: bool = False
 
-    def __init__(self, callable, model: str = "mock") -> None:
+    def __init__(self, callable: TextCallable, model: str = "mock") -> None:
         self._callable = callable
         self.model = model
 
-    def step(self, state: dict, tools: list[str], limits: dict) -> ModelTurn:
+    def step(
+        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
+    ) -> ModelTurn:
         messages = state.get("messages", []) or []
         text = self._call(messages)
         return ModelTurn(
@@ -177,10 +187,10 @@ class TextCallableDriver:
             },
         )
 
-    def _call(self, messages: list[dict]) -> str:
+    def _call(self, messages: list[dict[str, Any]]) -> str:
         """Invoke the wrapped callable, awaiting it when it is async."""
         if inspect.iscoroutinefunction(self._callable):
-            coro = self._callable(messages)
+            coro = cast("Coroutine[Any, Any, str]", self._callable(messages))
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
@@ -209,7 +219,9 @@ class MockModelDriver:
         self._index = 0
         self.call_count = 0
 
-    def step(self, state: dict, tools: list[str], limits: dict) -> ModelTurn:
+    def step(
+        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
+    ) -> ModelTurn:
         response = self._responses[self._index % len(self._responses)]
         self._index += 1
         self.call_count += 1
@@ -240,7 +252,7 @@ class NativeBackend:
 
     def __init__(
         self,
-        handlers: dict[str, Handler] | None = None,
+        handlers: dict[str, Handler] | ModelDriver | None = None,
         driver: ModelDriver | None = None,
     ) -> None:
         # Tolerate NativeBackend(driver) as a positional shorthand: the
@@ -251,7 +263,7 @@ class NativeBackend:
                     "NativeBackend takes handlers dict first, driver second; "
                     "got a non-dict first argument and a driver"
                 )
-            driver = handlers  # type: ignore[assignment]
+            driver = handlers
             handlers = None
         self._handlers: dict[str, Handler] = {}
         for definition_id, handler in (handlers or {}).items():

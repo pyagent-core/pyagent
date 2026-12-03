@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import datetime
 from enum import Enum
 from types import UnionType
-from typing import TYPE_CHECKING, Any, get_args, get_origin, get_type_hints
+from typing import TYPE_CHECKING, Any, TypeVar, get_args, get_origin, get_type_hints
 
 from .contracts import (
     EffectIntent,
@@ -37,6 +37,7 @@ from .contracts import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 __all__ = [
@@ -68,7 +69,7 @@ class Checkpoint:
     protocol_version: str = ""
     policy_version: str = ""
     backend_version: str = ""
-    execution_state: dict = field(default_factory=dict)
+    execution_state: dict[str, Any] = field(default_factory=dict)
     pending_obligations: list[str] = field(default_factory=list)
     artifact_refs: list[str] = field(default_factory=list)
     created_at: datetime = field(default_factory=utcnow)
@@ -165,7 +166,7 @@ def _decode(value: Any, hint: Any) -> Any:
     return value
 
 
-def _reconstruct(data: dict, cls: type) -> Any:
+def _reconstruct(data: dict[str, Any], cls: type) -> Any:
     """Rebuild a dataclass instance of ``cls`` from a plain dict."""
     try:
         hints = get_type_hints(cls)
@@ -179,7 +180,7 @@ def _reconstruct(data: dict, cls: type) -> Any:
     return cls(**kwargs)
 
 
-def _from_json(data: str | dict, cls: type) -> Any:
+def _from_json(data: str | dict[str, Any], cls: type) -> Any:
     """Deserialize JSON (or an already-parsed dict) into ``cls``."""
     parsed = json.loads(data) if isinstance(data, str) else data
     if is_dataclass(cls):
@@ -209,6 +210,9 @@ class RunStore(ABC):
 
     @abstractmethod
     def get_run(self, run_id: str) -> Run | None: ...
+
+    @abstractmethod
+    def list_runs(self) -> list[Run]: ...
 
     @abstractmethod
     def save_task(self, task: Task) -> None: ...
@@ -244,10 +248,10 @@ class RunStore(ABC):
     def list_messages(self, task_id: str) -> list[MessageEnvelope]: ...
 
     @abstractmethod
-    def save_checkpoint(self, task_id: str, checkpoint: dict) -> None: ...
+    def save_checkpoint(self, task_id: str, checkpoint: dict[str, Any]) -> None: ...
 
     @abstractmethod
-    def get_checkpoint(self, task_id: str) -> dict | None: ...
+    def get_checkpoint(self, task_id: str) -> dict[str, Any] | None: ...
 
     @abstractmethod
     def outbox_add(self, envelope: MessageEnvelope) -> None: ...
@@ -259,7 +263,7 @@ class RunStore(ABC):
     def outbox_mark_dispatched(self, message_id: str) -> None: ...
 
 
-def _upsert(records: list, record: Any, key: str) -> None:
+def _upsert(records: list[Any], record: Any, key: str) -> None:
     """Replace the record with the same ``key`` value, or append it."""
     value = getattr(record, key)
     for index, existing in enumerate(records):
@@ -290,7 +294,7 @@ class InMemoryRunStore(RunStore):
         self._receipts: dict[str, list[UsageReceipt]] = {}
         self._effects: dict[str, list[EffectIntent]] = {}
         self._messages: dict[str, list[MessageEnvelope]] = {}
-        self._checkpoints: dict[str, dict] = {}
+        self._checkpoints: dict[str, dict[str, Any]] = {}
         self._outbox: list[MessageEnvelope] = []
         self._outbox_dispatched: set[str] = set()
 
@@ -302,6 +306,11 @@ class InMemoryRunStore(RunStore):
         with self._lock:
             run = self._runs.get(run_id)
             return copy.deepcopy(run) if run is not None else None
+
+    def list_runs(self) -> list[Run]:
+        with self._lock:
+            runs = sorted(self._runs.values(), key=lambda r: r.id)
+            return copy.deepcopy(runs)
 
     def save_task(self, task: Task) -> None:
         with self._lock:
@@ -356,11 +365,11 @@ class InMemoryRunStore(RunStore):
         with self._lock:
             return copy.deepcopy(self._messages.get(task_id, []))
 
-    def save_checkpoint(self, task_id: str, checkpoint: dict) -> None:
+    def save_checkpoint(self, task_id: str, checkpoint: dict[str, Any]) -> None:
         with self._lock:
             self._checkpoints[task_id] = copy.deepcopy(checkpoint)
 
-    def get_checkpoint(self, task_id: str) -> dict | None:
+    def get_checkpoint(self, task_id: str) -> dict[str, Any] | None:
         with self._lock:
             checkpoint = self._checkpoints.get(task_id)
             return copy.deepcopy(checkpoint) if checkpoint is not None else None
@@ -388,7 +397,7 @@ class InMemoryRunStore(RunStore):
         with self._lock:
             self._outbox_dispatched.add(message_id)
 
-    def recover(self) -> dict:
+    def recover(self) -> dict[str, int]:
         """Counts per collection, mirroring :meth:`SqliteRunStore.recover`."""
         with self._lock:
             return {
@@ -417,6 +426,9 @@ _TABLES = (
     "checkpoints",
     "outbox",
 )
+
+
+_T = TypeVar("_T")
 
 
 class SqliteRunStore(RunStore):
@@ -489,7 +501,7 @@ class SqliteRunStore(RunStore):
         )
 
     @contextmanager
-    def _transaction(self):
+    def _transaction(self) -> Iterator[None]:
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
@@ -500,7 +512,9 @@ class SqliteRunStore(RunStore):
             else:
                 self._conn.execute("COMMIT")
 
-    def _put(self, table: str, columns: tuple[str, ...], values: tuple) -> None:
+    def _put(
+        self, table: str, columns: tuple[str, ...], values: tuple[Any, ...]
+    ) -> None:
         placeholders = ", ".join("?" for _ in columns)
         names = ", ".join(columns)
         with self._transaction():
@@ -519,8 +533,8 @@ class SqliteRunStore(RunStore):
             return row["data"] if row is not None else None
 
     def _list_by_task(
-        self, table: str, task_id: str, cls: type
-    ) -> list:
+        self, table: str, task_id: str, cls: type[_T]
+    ) -> list[_T]:
         with self._lock:
             rows = self._conn.execute(
                 f"SELECT data FROM {table} WHERE task_id = ? ORDER BY rowid",
@@ -536,6 +550,13 @@ class SqliteRunStore(RunStore):
     def get_run(self, run_id: str) -> Run | None:
         data = self._get_one("runs", "id", run_id)
         return _from_json(data, Run) if data is not None else None
+
+    def list_runs(self) -> list[Run]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT data FROM runs ORDER BY id"
+            ).fetchall()
+            return [_from_json(row["data"], Run) for row in rows]
 
     def save_task(self, task: Task) -> None:
         self._put(
@@ -606,14 +627,14 @@ class SqliteRunStore(RunStore):
     def list_messages(self, task_id: str) -> list[MessageEnvelope]:
         return self._list_by_task("messages", task_id, MessageEnvelope)
 
-    def save_checkpoint(self, task_id: str, checkpoint: dict) -> None:
+    def save_checkpoint(self, task_id: str, checkpoint: dict[str, Any]) -> None:
         self._put(
             "checkpoints",
             ("task_id", "data"),
             (task_id, json.dumps(_to_jsonable(checkpoint), sort_keys=True)),
         )
 
-    def get_checkpoint(self, task_id: str) -> dict | None:
+    def get_checkpoint(self, task_id: str) -> dict[str, Any] | None:
         data = self._get_one("checkpoints", "task_id", task_id)
         return json.loads(data) if data is not None else None
 
@@ -641,7 +662,7 @@ class SqliteRunStore(RunStore):
 
     # -- recovery / lifecycle ----------------------------------------------
 
-    def recover(self) -> dict:
+    def recover(self) -> dict[str, int]:
         """Row counts per table, for post-crash recovery checks.
 
         A crash must lose no committed task: after reopening, the
