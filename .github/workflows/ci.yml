@@ -49,6 +49,7 @@ jobs:
           pip install -e "packages/pyagent-blueprint[dev,langgraph,crewai,openai-agents,semantic-kernel]"
           pip install -e "packages/pyagent-studio[dev]"
           pip install -e packages/pyagent-dns
+          pip install -e packages/pyagent-swarm
       - run: python -m pytest packages/ -v --tb=short
 
   # ── Stage 3a: Benchmark ──────────────────────────────────────────────────────
