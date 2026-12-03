@@ -44,6 +44,8 @@ jobs:
 
       - name: Build pyagent-dns
         run: uv build --package pyagent-dns --out-dir dist/pyagent-dns
+    - name: Build pyagent-swarm
+      run: uv build --package pyagent-swarm --out-dir dist/pyagent-swarm
 
       - name: Build pyagent-all
         run: uv build --package pyagent-all --out-dir dist/pyagent-all
@@ -108,6 +110,11 @@ jobs:
         with:
           packages-dir: dist/pyagent-dns/
           skip-existing: true
+  - name: Publish pyagent-swarm
+    uses: pypa/gh-action-pypi-publish@release/v1
+    with:
+      packages-dir: dist/pyagent-swarm/
+      skip-existing: true
 
       # Tier 2 — depends on patterns + router
       - name: Publish pyagent-providers
