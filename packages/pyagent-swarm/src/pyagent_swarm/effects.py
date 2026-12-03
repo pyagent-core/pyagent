@@ -110,11 +110,6 @@ class EffectTracker:
         self._store = store
         self._lock = threading.RLock()
         self._audit: list[Resolution] = []
-        # Operation-id index for stores without a native lookup
-        # (InMemory/Sqlite). The tracker is the only writer of
-        # effect intents, so this index stays authoritative there;
-        # a PostgresRunStore answers from its indexed table instead.
-        self._by_operation: dict[str, EffectIntent] = {}
 
     # -- registration ------------------------------------------------------
 
@@ -159,16 +154,10 @@ class EffectTracker:
             return intent
 
     def _find_by_operation(self, operation_id: str) -> EffectIntent | None:
-        store = self._store
-        lookup = getattr(store, "get_effect_by_operation", None)
-        if lookup is not None:
-            found: EffectIntent | None = lookup(operation_id)
-            return found
-        return self._by_operation.get(operation_id)
+        return self._store.get_effect_by_operation(operation_id)
 
     def _save(self, intent: EffectIntent) -> None:
         self._store.save_effect(intent)
-        self._by_operation[intent.operation_id] = intent
 
     def get(self, operation_id: str) -> EffectIntent | None:
         """Return the intent for ``operation_id``, if one is recorded."""

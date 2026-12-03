@@ -71,14 +71,15 @@ def test_release_frees_reservation():
     ledger.release("missing")  # no-op, no raise
 
 
-def test_settle_over_budget_raises_and_rolls_back():
+def test_settle_over_budget_records_the_spend_and_blocks_further_admission():
     ledger = _ledger(total_tokens=1000, total_cost_minor=500)
     ledger.reserve("t1", tokens=900, cost_minor=100)
     with pytest.raises(BudgetError):
         ledger.settle("t1", actual_tokens=1001, actual_cost_minor=0)
-    assert ledger.settled_tokens == 0
-    assert ledger.settled_cost_minor == 0
+    assert ledger.settled_tokens == 1001
     assert ledger.count_reservations() == 0  # reservation was consumed by attempt
+    with pytest.raises(BudgetError):
+        ledger.reserve("t2", tokens=0, cost_minor=0)
 
 
 def test_check_invariant_directly():

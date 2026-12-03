@@ -127,6 +127,21 @@ class LeaseStore(Protocol):
 
     def save(self, lease: Lease) -> None: ...
 
+    def acquire(
+        self,
+        task_id: str,
+        worker_id: str,
+        lease_token: str,
+        expires_at: datetime,
+        now: datetime,
+    ) -> Lease | None:
+        """Atomically take the lease with the next fencing token.
+
+        Returns ``None``, changing nothing, while another worker holds
+        an unexpired lease.
+        """
+        ...
+
     def list_for_worker(self, worker_id: str) -> list[Lease]: ...
 
     def list_expired(self, now: datetime) -> list[Lease]: ...
@@ -147,6 +162,28 @@ class InMemoryLeaseStore:
     def save(self, lease: Lease) -> None:
         with self._lock:
             self._leases[lease.task_id] = Lease(**vars(lease))
+
+    def acquire(
+        self,
+        task_id: str,
+        worker_id: str,
+        lease_token: str,
+        expires_at: datetime,
+        now: datetime,
+    ) -> Lease | None:
+        with self._lock:
+            existing = self.load(task_id)
+            if (
+                existing is not None
+                and existing.state == "held"
+                and not existing.is_expired(now)
+                and existing.worker_id != worker_id
+            ):
+                return None
+            fencing = existing.fencing_token + 1 if existing is not None else 1
+            lease = Lease(task_id, worker_id, lease_token, fencing, expires_at)
+            self.save(lease)
+            return lease
 
     def list_for_worker(self, worker_id: str) -> list[Lease]:
         with self._lock:
@@ -217,6 +254,36 @@ class PostgresLeaseStore:
                     lease.state,
                 ),
             )
+
+    def acquire(
+        self,
+        task_id: str,
+        worker_id: str,
+        lease_token: str,
+        expires_at: datetime,
+        now: datetime,
+    ) -> Lease | None:
+        # One statement, so two connections cannot both take the lease.
+        with self._store.lock, self._store.transaction() as cur:
+            cur.execute(
+                "INSERT INTO leases AS held (task_id, worker_id, lease_token, "
+                "fencing_token, expires_at, state) "
+                "VALUES (%s, %s, %s, 1, %s, 'held') "
+                "ON CONFLICT (task_id) DO UPDATE SET "
+                "worker_id = EXCLUDED.worker_id, "
+                "lease_token = EXCLUDED.lease_token, "
+                "fencing_token = held.fencing_token + 1, "
+                "expires_at = EXCLUDED.expires_at, "
+                "state = 'held', updated_at = now() "
+                "WHERE held.state <> 'held' OR held.expires_at <= %s "
+                "OR held.worker_id = EXCLUDED.worker_id "
+                "RETURNING fencing_token",
+                (task_id, worker_id, lease_token, expires_at, now),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        return Lease(task_id, worker_id, lease_token, int(row[0]), expires_at)
 
     def list_for_worker(self, worker_id: str) -> list[Lease]:
         with self._store.lock, self._store.conn.cursor() as cur:
@@ -391,26 +458,21 @@ class LeaseManager:
         earlier holder: their commits are rejected from now on.
         """
         moment = now if now is not None else utcnow()
-        existing = self._leases.load(task_id)
-        if (
-            existing is not None
-            and existing.state == "held"
-            and not existing.is_expired(moment)
-            and existing.worker_id != worker_id
-        ):
-            raise SwarmError(
-                f"task {task_id} is leased to worker {existing.worker_id} "
-                f"until {existing.expires_at.isoformat()}"
-            )
-        fencing = (existing.fencing_token + 1) if existing is not None else 1
-        lease = Lease(
-            task_id=task_id,
-            worker_id=worker_id,
-            lease_token=new_id("lease"),
-            fencing_token=fencing,
-            expires_at=moment + timedelta(seconds=ttl_seconds),
+        lease = self._leases.acquire(
+            task_id,
+            worker_id,
+            new_id("lease"),
+            moment + timedelta(seconds=ttl_seconds),
+            moment,
         )
-        self._leases.save(lease)
+        if lease is None:
+            holder = self._leases.load(task_id)
+            detail = (
+                f"worker {holder.worker_id} until {holder.expires_at.isoformat()}"
+                if holder is not None
+                else "another worker"
+            )
+            raise SwarmError(f"task {task_id} is leased to {detail}")
         return lease
 
     def renew(self, lease: Lease, ttl_seconds: float = 60.0, now: datetime | None = None) -> Lease:
@@ -496,8 +558,10 @@ class LeaseManager:
 
     # -- fenced commits ------------------------------------------------------
 
-    def check_commit_allowed(self, task_id: str, fencing_token: int) -> None:
-        """Raise :class:`FencedError` unless ``fencing_token`` is current."""
+    def check_commit_allowed(
+        self, task_id: str, fencing_token: int, now: datetime | None = None
+    ) -> None:
+        """Raise :class:`FencedError` unless ``fencing_token`` is current and unexpired."""
         current = self._leases.load(task_id)
         if current is None:
             raise FencedError(f"no lease exists for task {task_id}")
@@ -509,6 +573,11 @@ class LeaseManager:
             raise FencedError(
                 f"stale fencing token for task {task_id}: "
                 f"current is {current.fencing_token}, got {fencing_token}"
+            )
+        if current.is_expired(now):
+            raise FencedError(
+                f"lease for task {task_id} expired at {current.expires_at.isoformat()}; "
+                f"token {fencing_token} cannot commit"
             )
 
     def commit_attempt(self, attempt: TaskAttempt, outcome: str, fencing_token: int) -> TaskAttempt:
@@ -640,8 +709,8 @@ class LeaseManager:
         If the worker reports a terminal state the store does not
         have, the report is accepted only when the worker's fencing
         token is current — the store task is then moved to that
-        state via a new attempt record — otherwise the attempt is
-        fenced and the task is ``IN_DOUBT``. If the store is terminal
+        state via a new attempt record — otherwise (including when no
+        token is reported) the task is ``IN_DOUBT``. If the store is terminal
         and the worker is not, the store wins and the task
         reconciles. A task the worker reports but the store has
         never seen is ``IN_DOUBT``: it is never silently created.
@@ -667,12 +736,14 @@ class LeaseManager:
                 continue
             if reported in terminal:
                 token = fencing.get(task_id)
-                if token is not None:
-                    try:
-                        self.check_commit_allowed(task_id, token)
-                    except FencedError:
-                        report.in_doubt_task_ids.append(task_id)
-                        continue
+                if token is None:
+                    report.in_doubt_task_ids.append(task_id)
+                    continue
+                try:
+                    self.check_commit_allowed(task_id, token)
+                except FencedError:
+                    report.in_doubt_task_ids.append(task_id)
+                    continue
                 task.state = reported
                 task.state_version += 1
                 self._store.save_task(task)

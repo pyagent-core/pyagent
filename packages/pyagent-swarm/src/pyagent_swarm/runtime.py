@@ -30,12 +30,10 @@ Design notes (see BUILD_NOTES.md for the full list):
   is the trusted host principal, so it is granted the tools of every
   registered definition. A child is granted its own tools plus the
   session authority, so it can never delegate a tool it does not hold.
-- Execution slots are the ``ThreadPoolExecutor`` worker threads. ``wait()``
-  itself acquires no additional slot — it only joins futures in the
-  caller's thread — so a waiting parent never blocks its children from
-  being scheduled, as long as ``max_active_executions >= 2`` (the §16.1
-  default is 4). A waiting parent does keep occupying its own worker
-  thread while it waits; that is inherent to a thread-pool design.
+- Each task runs on its own thread and holds one of
+  ``max_active_executions`` slots while it executes. A task blocked in
+  ``wait()`` lends its slot back, so nested spawn-and-wait cannot
+  deadlock, even with a single slot.
 - ``TaskLifecycle.transition`` returns a NEW Task; the runtime always
   rebinds to it and persists it, so the in-memory index and the store
   never hold a stale state.
@@ -52,7 +50,7 @@ import contextlib
 import hashlib
 import json
 import threading
-from concurrent.futures import ALL_COMPLETED, FIRST_COMPLETED, Future, ThreadPoolExecutor
+from concurrent.futures import ALL_COMPLETED, FIRST_COMPLETED, Future
 from concurrent.futures import wait as _futures_wait
 from dataclasses import fields as _dataclass_fields
 from datetime import timedelta
@@ -65,6 +63,7 @@ from pyagent_swarm.contracts import (
     AdmissionError,
     AgentDefinition,
     AttemptState,
+    BudgetError,
     ChildLimits,
     IdempotencyConflict,
     MessageEnvelope,
@@ -96,7 +95,7 @@ from pyagent_swarm.spec import SwarmPlan, compile_spec, load_spec_file
 from pyagent_swarm.storage import InMemoryRunStore, RunStore, SqliteRunStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from pyagent_swarm.backends import AgentBackend, BackendResult
 
@@ -307,6 +306,73 @@ def recursive_researcher_handler(
     return handler
 
 
+class _SlotPool:
+    """Runs each task on its own thread, at most ``slots`` of them at once.
+
+    A task blocked in ``wait()`` lends its slot back (:meth:`lend`), so
+    waiting parents cannot starve the children they are waiting on.
+    """
+
+    def __init__(self, slots: int) -> None:
+        self._slots = threading.Semaphore(slots)
+        self._lock = threading.Lock()
+        self._local = threading.local()
+        self._running: set[str] = set()
+        self._waits: dict[str, int] = {}
+
+    def submit(self, task_id: str, fn: Callable[..., TaskResult], *args: Any) -> Future[TaskResult]:
+        future: Future[TaskResult] = Future()
+        threading.Thread(
+            target=self._run,
+            args=(future, task_id, fn, args),
+            name=f"pyagent-swarm-{task_id}",
+        ).start()
+        return future
+
+    def _run(
+        self,
+        future: Future[TaskResult],
+        task_id: str,
+        fn: Callable[..., TaskResult],
+        args: tuple[Any, ...],
+    ) -> None:
+        with self._slots:
+            if not future.set_running_or_notify_cancel():
+                return
+            self._local.task_id = task_id
+            with self._lock:
+                self._running.add(task_id)
+            try:
+                future.set_result(fn(*args))
+            except BaseException as exc:
+                future.set_exception(exc)
+            finally:
+                with self._lock:
+                    self._running.discard(task_id)
+
+    @contextlib.contextmanager
+    def lend(self, task_id: str | None) -> Iterator[None]:
+        """Give up ``task_id``'s slot (default: this thread's task) while blocked."""
+        task_id = task_id or getattr(self._local, "task_id", None)
+        with self._lock:
+            if task_id is None or task_id not in self._running:
+                lent = False
+            else:
+                lent = True
+                self._waits[task_id] = self._waits.get(task_id, 0) + 1
+                if self._waits[task_id] == 1:
+                    self._slots.release()
+        try:
+            yield
+        finally:
+            if lent:
+                with self._lock:
+                    self._waits[task_id] -= 1  # type: ignore[index]
+                    last = not self._waits[task_id]  # type: ignore[index]
+                if last:
+                    self._slots.acquire()
+
+
 class SwarmRuntime:
     """Governed runtime for one tenant's runs (plan §7).
 
@@ -343,9 +409,7 @@ class SwarmRuntime:
         workers = max_active_executions
         if workers is None:
             workers = getattr(self.limits, "max_active_executions", None) or 4
-        self._executor = ThreadPoolExecutor(
-            max_workers=max(1, int(workers)), thread_name_prefix="pyagent-swarm"
-        )
+        self._executor = _SlotPool(max(1, int(workers)))
 
         self.definitions: dict[str, AgentDefinition] = {}
         self._ledgers: dict[str, AllocationLedger] = {}
@@ -516,7 +580,9 @@ class SwarmRuntime:
                 protocol=_DEFAULT_PROTOCOL,
                 definition=_definition_id(coordinator) if coordinator else _ROOT_DEFINITION_ID,
             )
-            future = self._executor.submit(self._execute_task, root, coordinator, task_spec)
+            future = self._executor.submit(
+                root.id, self._execute_task, root, coordinator, task_spec
+            )
             with self._lock:
                 self._futures[root.id] = future
         deadline = getattr(getattr(run, "limits", None), "deadline_seconds", None)
@@ -726,7 +792,8 @@ class SwarmRuntime:
 
         Steps: (a) idempotency — a repeated key with the same input digest
         returns the existing handle, a different digest raises
-        :class:`IdempotencyConflict`; (b) permission check — the child's
+        :class:`IdempotencyConflict`; the definition must equal the
+        registered one with the same id; (b) permission check — the child's
         declared tools must be a subset of the parent's granted
         permissions — then policy admission (depth, descendants, limits,
         deadline), with requested limits capped to the parent's; (c)
@@ -744,6 +811,13 @@ class SwarmRuntime:
                 f"cannot spawn from terminal parent task {parent_task.id} "
                 f"(state {current_parent.state.value})"
             )
+        # The handler is chosen by id, so permissions must be checked against
+        # the registered definition, never a caller-built look-alike.
+        definition_id = _definition_id(definition)
+        registered = self.definitions.get(definition_id)
+        if registered is None or registered != definition:
+            raise AdmissionError(f"{definition_id} does not match a registered definition")
+        definition = registered
         limits = child_limits if child_limits is not None else _default_child_limits()
         digest = _digest(getattr(task_spec, "input", None))
         task_id = new_id("task")
@@ -789,7 +863,6 @@ class SwarmRuntime:
             # (c) ledger reservation.
             ledger.reserve(task_id, capped.max_tokens, 0)
             # (d) commit the task.
-            definition_id = _definition_id(definition)
             if not getattr(task_spec, "definition", None):
                 task_spec.definition = definition_id
             task = Task(
@@ -829,7 +902,7 @@ class SwarmRuntime:
             {"parent_task_id": parent_task.id, "definition_id": definition_id, "depth": task.depth},
         )
         # (e) dispatch; the handle is returned immediately.
-        future = self._executor.submit(self._execute_task, task, definition, task_spec)
+        future = self._executor.submit(task.id, self._execute_task, task, definition, task_spec)
         with self._lock:
             self._futures[task.id] = future
         return TaskHandle(task_id=task.id, run_id=run.id, tenant=self.tenant)
@@ -935,7 +1008,8 @@ class SwarmRuntime:
         finally:
             if ledger is not None:
                 ledger.decrement_active_executions()
-        self._settle(task, usage)
+        budget_error = self._settle(task, usage)
+        error = error or budget_error
         receipt = UsageReceipt(
             id=new_id("rcpt"),
             operation_id=attempt.id,
@@ -1065,9 +1139,10 @@ class SwarmRuntime:
         that completed. A wait cycle (the waiter already transitively waits
         on a target, or waits on itself) raises :class:`ProtocolError`.
 
-        ``wait()`` runs in the caller's thread and only joins futures, so
-        it acquires no execution slot of its own — children can proceed in
-        the pool while a parent waits.
+        A task that waits lends its execution slot until the wait returns,
+        so its children can run however many parents are waiting. It takes
+        a slot back before returning, which may be after the timeout when
+        every slot is busy.
         """
         if mode not in ("all", "any"):
             raise ProtocolError(f"unknown wait mode {mode!r}")
@@ -1085,11 +1160,12 @@ class SwarmRuntime:
                 futures = [self._futures.get(t) for t in targets]
             pending = [f for f in futures if f is not None and not f.done()]
             if pending:
-                _futures_wait(
-                    pending,
-                    timeout=timeout,
-                    return_when=FIRST_COMPLETED if mode == "any" else ALL_COMPLETED,
-                )
+                with self._executor.lend(waiter_task_id):
+                    _futures_wait(
+                        pending,
+                        timeout=timeout,
+                        return_when=FIRST_COMPLETED if mode == "any" else ALL_COMPLETED,
+                    )
             results: list[TaskResult] = []
             for task_id, future in zip(targets, futures, strict=True):
                 if future is None:
@@ -1127,6 +1203,14 @@ class SwarmRuntime:
                         edges.difference_update(targets)
                         if not edges:
                             del self._wait_graph[waiter_task_id]
+
+    def _is_descendant(self, task_id: str, ancestor_id: str) -> bool:
+        task = self.get_task(task_id)
+        while task is not None and task.parent_id is not None:
+            if task.parent_id == ancestor_id:
+                return True
+            task = self.get_task(task.parent_id)
+        return False
 
     def _would_cycle(self, waiter: str, targets: list[str]) -> bool:
         if waiter in targets:
@@ -1284,11 +1368,20 @@ class SwarmRuntime:
         self.store.save_task(new_task)
         return new_task
 
-    def _settle(self, task: Task, usage: dict[str, int]) -> None:
+    def _settle(self, task: Task, usage: dict[str, int]) -> str | None:
+        """Record actual usage; return why it broke a budget, if it did."""
+        tokens = usage["input_tokens"] + usage["output_tokens"]
+        error: str | None = None
+        limits = self._task_limits.get(task.id)
+        if limits is not None and tokens > limits.max_tokens:
+            error = f"task token budget exceeded: used {tokens} > max_tokens {limits.max_tokens}"
         ledger = self._ledgers.get(task.run_id)
-        if ledger is None:
-            return
-        ledger.settle(task.id, usage["input_tokens"] + usage["output_tokens"], usage["price_minor"])
+        if ledger is not None:
+            try:
+                ledger.settle(task.id, tokens, usage["price_minor"])
+            except BudgetError as exc:
+                error = str(exc)
+        return error
 
     def _emit(self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]) -> None:
         """Fan an event out to the EventBus (best-effort telemetry)."""
@@ -1310,6 +1403,19 @@ class SwarmSession:
         self.task = task
         self.authority = authority
 
+    def _require_authority(self, action: str) -> None:
+        if action not in self.authority:
+            raise AdmissionError(f"task {self.task.id} has no {action!r} authority")
+
+    def _require_owned(self, action: str, handle: TaskHandle, *, allow_self: bool = False) -> None:
+        self._require_authority(action)
+        if allow_self and handle.task_id == self.task.id:
+            return
+        if not self.runtime._is_descendant(handle.task_id, self.task.id):
+            raise AdmissionError(
+                f"task {self.task.id} may not {action} {handle.task_id}: not its descendant"
+            )
+
     def spawn(
         self,
         definition: AgentDefinition,
@@ -1318,6 +1424,7 @@ class SwarmSession:
         idempotency_key: str | None = None,
     ) -> TaskHandle:
         """Create a managed child activation under this session's task."""
+        self._require_authority("spawn")
         return self.runtime.spawn_child(self.task, definition, task, limits, idempotency_key)
 
     def delegate(
@@ -1335,6 +1442,7 @@ class SwarmSession:
         :class:`AdmissionError` ("remote delegation not enabled in
         Phase 1").
         """
+        self._require_authority("spawn")
         digest = getattr(registration, "definition_digest", None)
         if digest is None and isinstance(registration, str):
             digest = registration
@@ -1354,6 +1462,7 @@ class SwarmSession:
         envelope is also recorded in the durable store outbox on a
         best-effort basis.
         """
+        self._require_authority("send")
         envelope = MessageEnvelope(
             envelope_version="1",
             message_id=new_id("msg"),
@@ -1377,15 +1486,20 @@ class SwarmSession:
         mode: str = "all",
         timeout: float | None = None,
     ) -> list[TaskResult]:
-        """Wait for child tasks; an elapsed timeout returns what completed."""
+        """Wait for descendant tasks; an elapsed timeout returns what completed."""
+        for handle in handles:
+            # Waiting on itself is left to the runtime's cycle detection.
+            self._require_owned("wait", handle, allow_self=True)
         return self.runtime.wait(handles, mode=mode, timeout=timeout, waiter_task_id=self.task.id)
 
     def cancel(self, handle: TaskHandle, reason: str) -> Task:
-        """Cancel a child task (propagates to its descendants)."""
+        """Cancel a descendant task (propagates to its own descendants)."""
+        self._require_owned("cancel", handle)
         return self.runtime.cancel_task(handle.task_id, reason)
 
     def events(self, handle: TaskHandle, after_cursor: int | None = None) -> list[Event]:
-        """Events for a task from the EventBus, after an optional cursor."""
+        """Events for this task or a descendant, after an optional cursor."""
+        self._require_owned("wait", handle, allow_self=True)
         events = self.runtime.event_bus.events_for_task(handle.task_id)
         if after_cursor is None:
             return list(events)

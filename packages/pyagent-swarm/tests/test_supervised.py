@@ -128,6 +128,7 @@ def test_wall_clock_limit_enforced() -> None:
         runner.run_checked([sys.executable, "-c", "import time; time.sleep(10)"])
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS rejects RLIMIT_AS")
 def test_memory_limit_enforced() -> None:
     runner = SupervisedRunner(
         ResourceLimits(max_memory_mb=64, max_cpu_seconds=60, max_wall_seconds=30.0)

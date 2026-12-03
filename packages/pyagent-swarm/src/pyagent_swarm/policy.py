@@ -173,21 +173,21 @@ class AllocationLedger:
 
         The reservation is removed (its hold is freed) and the actual
         amounts are added to the settled totals. Settling a task with
-        no reservation just adds the actuals. Raises
-        :class:`BudgetError` if the settled totals would exceed root.
+        no reservation just adds the actuals. Spend that already
+        happened is always recorded; if it used more than was held and
+        took the run past its root limits, :class:`BudgetError` is
+        raised after recording, and :meth:`reserve` refuses from then on.
         """
         if actual_tokens < 0 or actual_cost_minor < 0:
             raise BudgetError("settled amounts must not be negative")
-        self.reservations.pop(task_id, None)
+        held = self.reservations.pop(task_id, None)
         self.settled_tokens += actual_tokens
         self.settled_cost_minor += actual_cost_minor
-        try:
+        held_tokens = held.tokens if held else 0
+        held_cost = held.cost_minor if held else 0
+        # A task that stayed inside its hold is not blamed for another's overspend.
+        if actual_tokens > held_tokens or actual_cost_minor > held_cost:
             self.check_invariant()
-        except BudgetError:
-            # Roll back: the settle must not leave the ledger broken.
-            self.settled_tokens -= actual_tokens
-            self.settled_cost_minor -= actual_cost_minor
-            raise
 
     def release(self, task_id: str) -> None:
         """Drop a task's reservation without settling it.

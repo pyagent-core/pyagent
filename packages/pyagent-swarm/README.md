@@ -156,7 +156,8 @@ Implemented in `src/pyagent_swarm/` (documented in
 - **Supervised workers** (`supervised.py`) — gateway-only
   credentials (`GatewayCredentialBroker`: the worker holds an
   opaque handle, never the secret), resource limits enforced on
-  a real subprocess (`RLIMIT_AS` / `RLIMIT_CPU` / wall clock),
+  a real subprocess (`RLIMIT_AS` / `RLIMIT_CPU` / wall clock;
+  the memory limit is not enforced on macOS),
   and allowlist-based egress (`EgressGate`: non-allowlisted
   destinations denied and audited).
 - **Cancellation** (`cancellation.py`) — the intent is persisted

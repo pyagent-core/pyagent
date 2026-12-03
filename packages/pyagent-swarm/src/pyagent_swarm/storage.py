@@ -236,6 +236,14 @@ class RunStore(ABC):
     def get_effects(self, task_id: str) -> list[EffectIntent]: ...
 
     @abstractmethod
+    def get_effect_by_operation(self, operation_id: str) -> EffectIntent | None:
+        """The intent recorded under ``operation_id``, if any.
+
+        This is the idempotency lookup made before every dispatch, so it
+        must answer from what was persisted, including after a restart.
+        """
+
+    @abstractmethod
     def save_message(self, envelope: MessageEnvelope) -> None: ...
 
     @abstractmethod
@@ -347,6 +355,14 @@ class InMemoryRunStore(RunStore):
     def get_effects(self, task_id: str) -> list[EffectIntent]:
         with self._lock:
             return copy.deepcopy(self._effects.get(task_id, []))
+
+    def get_effect_by_operation(self, operation_id: str) -> EffectIntent | None:
+        with self._lock:
+            for records in self._effects.values():
+                for intent in records:
+                    if intent.operation_id == operation_id:
+                        return copy.deepcopy(intent)
+            return None
 
     def save_message(self, envelope: MessageEnvelope) -> None:
         with self._lock:
@@ -584,6 +600,14 @@ class SqliteRunStore(RunStore):
 
     def get_effects(self, task_id: str) -> list[EffectIntent]:
         return self._list_by_task("effects", task_id, EffectIntent)
+
+    def get_effect_by_operation(self, operation_id: str) -> EffectIntent | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT data FROM effects WHERE json_extract(data, '$.operation_id') = ? LIMIT 1",
+                (operation_id,),
+            ).fetchone()
+            return _from_json(row["data"], EffectIntent) if row is not None else None
 
     # -- messages / checkpoints / outbox -----------------------------------
 

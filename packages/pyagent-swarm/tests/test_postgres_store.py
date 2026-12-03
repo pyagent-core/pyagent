@@ -78,6 +78,7 @@ def pg_store():
 
 
 def test_parse_conninfo_valid_non_live() -> None:
+    pytest.importorskip("psycopg")
     parsed = parse_conninfo(
         "host=127.0.0.1 dbname=swarm_test user=swarm_test password=example-password"
     )
@@ -87,12 +88,14 @@ def test_parse_conninfo_valid_non_live() -> None:
 
 
 def test_parse_conninfo_url_non_live() -> None:
+    pytest.importorskip("psycopg")
     parsed = parse_conninfo("postgresql://swarm_test@127.0.0.1:5432/swarm_test")
     assert parsed["dbname"] == "swarm_test"
     assert parsed["port"] == "5432"
 
 
 def test_parse_conninfo_invalid_non_live() -> None:
+    pytest.importorskip("psycopg")
     with pytest.raises(ValueError):
         parse_conninfo("not a connection string at all !!!")
 

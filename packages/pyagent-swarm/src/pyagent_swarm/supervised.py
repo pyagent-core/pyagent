@@ -29,13 +29,16 @@ Python 3.11+.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import resource
 import secrets
 import signal
 import subprocess
+import sys
 import threading
 import urllib.parse
+import warnings
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -164,6 +167,10 @@ class GatewayCredentialBroker:
 CredentialBroker = GatewayCredentialBroker
 
 
+# Host variables a worker may see. Everything else, secrets included, stays out.
+_WORKER_ENV_KEYS = ("PATH", "LANG", "LC_ALL")
+
+
 # ---------------------------------------------------------------------------
 # Resource limits
 # ---------------------------------------------------------------------------
@@ -191,9 +198,10 @@ class SupervisedRunner:
     """Runs worker commands under real resource limits.
 
     :meth:`run_command` starts ``argv`` as a subprocess in its own
-    process group with ``RLIMIT_AS`` (max memory) and ``RLIMIT_CPU``
-    (max CPU seconds) set in the child before exec, and a wall-clock
-    timeout. On timeout or on a limit breach the process group is
+    process group, with only ``PATH``/``LANG``/``LC_ALL`` from the host
+    environment, ``RLIMIT_AS`` (max memory; not enforced on macOS) and
+    ``RLIMIT_CPU`` (max CPU seconds) set in the child before exec, and a
+    wall-clock timeout. On timeout or on a limit breach the process group is
     killed and :class:`ResourceLimitExceeded` is raised; the
     command's captured output is attached to the exception. A
     non-zero exit that is not a limit breach raises
@@ -205,11 +213,11 @@ class SupervisedRunner:
         self.limits = limits
 
     def _preexec(self) -> None:
-        os.setsid()
-        resource.setrlimit(
-            resource.RLIMIT_AS,
-            (self.limits.max_memory_mb * 1024 * 1024, resource.RLIM_INFINITY),
-        )
+        if sys.platform != "darwin":  # macOS rejects RLIMIT_AS
+            resource.setrlimit(
+                resource.RLIMIT_AS,
+                (self.limits.max_memory_mb * 1024 * 1024, resource.RLIM_INFINITY),
+            )
         resource.setrlimit(
             resource.RLIMIT_CPU,
             (self.limits.max_cpu_seconds, resource.RLIM_INFINITY),
@@ -219,20 +227,32 @@ class SupervisedRunner:
         self, argv: list[str], *, input_text: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         """Run ``argv`` under the limits; return the completed process."""
-        try:
-            return subprocess.run(
-                argv,
-                input=input_text,
-                capture_output=True,
-                text=True,
-                timeout=self.limits.max_wall_seconds,
-                preexec_fn=self._preexec,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise ResourceLimitExceeded(
-                f"worker exceeded wall-clock limit of {self.limits.max_wall_seconds}s"
-            ) from exc
+        if sys.platform == "darwin":
+            warnings.warn("max_memory_mb is not enforced on macOS", RuntimeWarning, stacklevel=2)
+        with subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE if input_text is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={key: os.environ[key] for key in _WORKER_ENV_KEYS if key in os.environ},
+            start_new_session=True,
+            preexec_fn=self._preexec,
+        ) as process:
+            try:
+                stdout, stderr = process.communicate(
+                    input_text, timeout=self.limits.max_wall_seconds
+                )
+            except BaseException as exc:
+                # The whole group, so grandchildren do not outlive the limit.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                if isinstance(exc, subprocess.TimeoutExpired):
+                    raise ResourceLimitExceeded(
+                        f"worker exceeded wall-clock limit of {self.limits.max_wall_seconds}s"
+                    ) from exc
+                raise
+        return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
     def run_checked(
         self, argv: list[str], *, input_text: str | None = None
