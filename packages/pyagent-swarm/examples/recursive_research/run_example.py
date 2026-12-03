@@ -89,12 +89,8 @@ def build_runtime_from_blueprint() -> SwarmRuntime:
     # The spec's definitions carry the same ids; re-registering with
     # handlers overrides the no-handler coordinator and the mock
     # researcher handler from from_spec.
-    runtime.register_definition(
-        coordinator, handler=coordinator_handler(runtime, researcher)
-    )
-    runtime.register_definition(
-        researcher, handler=researcher_handler(runtime, researcher)
-    )
+    runtime.register_definition(coordinator, handler=coordinator_handler(runtime, researcher))
+    runtime.register_definition(researcher, handler=researcher_handler(runtime, researcher))
     return runtime
 
 
@@ -105,12 +101,8 @@ def build_runtime_direct() -> SwarmRuntime:
 
     runtime = SwarmRuntime(store=InMemoryRunStore(), backend=NativeBackend(driver))
     coordinator, researcher = build_definitions()
-    runtime.register_definition(
-        coordinator, handler=coordinator_handler(runtime, researcher)
-    )
-    runtime.register_definition(
-        researcher, handler=researcher_handler(runtime, researcher)
-    )
+    runtime.register_definition(coordinator, handler=coordinator_handler(runtime, researcher))
+    runtime.register_definition(researcher, handler=researcher_handler(runtime, researcher))
     return runtime
 
 
@@ -124,9 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    runtime = (
-        build_runtime_from_blueprint() if args.blueprint else build_runtime_direct()
-    )
+    runtime = build_runtime_from_blueprint() if args.blueprint else build_runtime_direct()
     result = runtime.run(
         workflow="recursive-research",
         input={"question": QUESTION},

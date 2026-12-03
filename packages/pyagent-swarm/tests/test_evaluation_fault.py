@@ -202,9 +202,7 @@ def test_fault_duplicate_spawn_key_returns_same_handle():
     runtime.register_definition(
         researcher, handler=recursive_researcher_handler(runtime, researcher)
     )
-    run = runtime.create_run(
-        {"question": "q"}, idempotency_key="fault-dup-run"
-    )
+    run = runtime.create_run({"question": "q"}, idempotency_key="fault-dup-run")
     root = runtime.get_task(run.root_task_id) if run.root_task_id else None
     assert root is not None
     session = runtime.session_for(root)
@@ -216,6 +214,12 @@ def test_fault_duplicate_spawn_key_returns_same_handle():
     other = TaskSpec(input={"question": "different"}, protocol="research-report/v1")
     with pytest.raises(IdempotencyConflict):
         session.spawn(researcher, other, idempotency_key="dup-spawn-1")
+    # The researcher runs asynchronously (spawn_child dispatches to the
+    # worker pool and returns immediately), so wait for it to finish
+    # before counting tasks. Its handler spawns the grandchild and waits
+    # for it, so completion guarantees all three tasks exist.
+    results = runtime.wait([first], mode="all", timeout=60)
+    assert results[0].status == TaskState.SUCCEEDED
     # Root + the one researcher + the researcher's own grandchild: the
     # duplicate spawn created no second researcher.
     assert len(runtime.store.list_tasks(run.id)) == 3

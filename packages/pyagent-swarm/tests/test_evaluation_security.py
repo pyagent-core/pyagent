@@ -126,9 +126,7 @@ def test_security_wrong_secret_a2a_registration_refused():
 
 def test_security_unconfigured_a2a_delegate_refused():
     """Without a secret and a URL, remote delegation refuses outright."""
-    card = AgentCard(
-        name="remote-researcher", url="http://127.0.0.1:9", version="1.0.0"
-    )
+    card = AgentCard(name="remote-researcher", url="http://127.0.0.1:9", version="1.0.0")
     client = RemoteAgentClient(card, tenant="tenant-1")
     with pytest.raises(UnsupportedCapabilityError) as excinfo:
         client.delegate({"question": "hi"})
@@ -214,9 +212,7 @@ def test_security_brokered_credential_never_leaks_to_results():
     """A brokered secret is scrubbed from results and absent from the audit log."""
     profile = SupervisedWorkerProfile(worker_id="worker_a")
     handle = profile.credential_handle("payment-api", "sk-live-SECRET-VALUE")
-    result = profile.broker.invoke(
-        handle, lambda secret, payload: f"called with {secret}"
-    )
+    result = profile.broker.invoke(handle, lambda secret, payload: f"called with {secret}")
     assert result == "called with [REDACTED]"
     assert "sk-live-SECRET-VALUE" not in str(profile.broker.call_log())
     assert "sk-live-SECRET-VALUE" not in str(profile.audit())
@@ -233,10 +229,7 @@ def test_security_revoked_credential_cannot_be_used():
 def test_security_mcp_credential_not_returned_to_caller(tmp_path: Path):
     """The MCP gateway injects credentials server-side; the caller never sees them."""
     server_path = (
-        Path(__file__).resolve().parent.parent
-        / "examples"
-        / "remote_delegation"
-        / "mcp_server.py"
+        Path(__file__).resolve().parent.parent / "examples" / "remote_delegation" / "mcp_server.py"
     )
     gateway = MCPGateway(
         tenant="tenant-1",
@@ -253,10 +246,7 @@ def test_security_mcp_credential_not_returned_to_caller(tmp_path: Path):
 def test_security_mcp_unauthorized_tool_refused(tmp_path: Path):
     """A tool outside the task's allowlist is refused with the boundary named."""
     server_path = (
-        Path(__file__).resolve().parent.parent
-        / "examples"
-        / "remote_delegation"
-        / "mcp_server.py"
+        Path(__file__).resolve().parent.parent / "examples" / "remote_delegation" / "mcp_server.py"
     )
     gateway = MCPGateway(
         tenant="tenant-1",

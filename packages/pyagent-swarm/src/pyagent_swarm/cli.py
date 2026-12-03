@@ -54,24 +54,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command")
 
-    p_validate = sub.add_parser(
-        "validate", help="Validate a swarm spec file and print its digest."
-    )
+    p_validate = sub.add_parser("validate", help="Validate a swarm spec file and print its digest.")
     p_validate.add_argument("spec", help="Path to a .json or .yaml swarm spec file.")
 
     p_run = sub.add_parser("run", help="Run a workflow from a swarm spec file.")
     p_run.add_argument("spec", help="Path to a .json or .yaml swarm spec file.")
-    p_run.add_argument(
-        "--workflow", default=None, help="Workflow name (default: spec workflow)."
-    )
-    p_run.add_argument(
-        "--input-file", default=None, help="JSON file with the workflow input."
-    )
+    p_run.add_argument("--workflow", default=None, help="Workflow name (default: spec workflow).")
+    p_run.add_argument("--input-file", default=None, help="JSON file with the workflow input.")
     p_run.add_argument(
         "--store",
         default=None,
-        help="Store: SQLite file path or Postgres DSN "
-        "(default: in-memory store).",
+        help="Store: SQLite file path or Postgres DSN (default: in-memory store).",
     )
     p_run.add_argument(
         "--idempotency-key",
@@ -115,22 +108,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_mailboxes_list = mailboxes_sub.add_parser(
         "list", help="List stored messages per task mailbox for a run."
     )
-    p_mailboxes_list.add_argument(
-        "--store", default=_DEFAULT_STORE_PATH, help="SQLite store path."
-    )
+    p_mailboxes_list.add_argument("--store", default=_DEFAULT_STORE_PATH, help="SQLite store path.")
     p_mailboxes_list.add_argument("--run", required=True, help="Run ID.")
-    p_mailboxes_list.add_argument(
-        "--task", default=None, help="Only show this task's mailbox."
-    )
+    p_mailboxes_list.add_argument("--task", default=None, help="Only show this task's mailbox.")
 
     p_budgets = sub.add_parser("budgets", help="Inspect run budgets.")
     budgets_sub = p_budgets.add_subparsers(dest="budgets_command")
     p_budgets_show = budgets_sub.add_parser(
         "show", help="Show a run's limits and settled usage from a store."
     )
-    p_budgets_show.add_argument(
-        "--store", default=_DEFAULT_STORE_PATH, help="SQLite store path."
-    )
+    p_budgets_show.add_argument("--store", default=_DEFAULT_STORE_PATH, help="SQLite store path.")
     p_budgets_show.add_argument("--run", required=True, help="Run ID.")
 
     p_tasks = sub.add_parser("tasks", help="Inspect and cancel stored tasks.")
@@ -149,9 +136,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_runs = sub.add_parser("runs", help="List stored runs.")
     runs_sub = p_runs.add_subparsers(dest="runs_command")
-    p_runs_list = runs_sub.add_parser(
-        "list", help="List runs recorded in a store."
-    )
+    p_runs_list = runs_sub.add_parser("list", help="List runs recorded in a store.")
     p_runs_list.add_argument(
         "--store", default=_DEFAULT_STORE_PATH, help="SQLite store path or Postgres DSN."
     )
@@ -165,13 +150,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "--store", default=_DEFAULT_STORE_PATH, help="SQLite store path or Postgres DSN."
     )
     p_effects_list.add_argument("--run", required=True, help="Run ID.")
-    p_effects_list.add_argument(
-        "--task", default=None, help="Only show this task's effects."
-    )
+    p_effects_list.add_argument("--task", default=None, help="Only show this task's effects.")
 
-    p_report = sub.add_parser(
-        "report", help="Render a run as a self-contained HTML report."
-    )
+    p_report = sub.add_parser("report", help="Render a run as a self-contained HTML report.")
     p_report.add_argument(
         "--store", default=_DEFAULT_STORE_PATH, help="SQLite store path or Postgres DSN."
     )
@@ -190,10 +171,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     protocol_id = getattr(plan.protocol, "id", "?")
     print(f"OK: {args.spec}")
     print(f"  workflow: {plan.workflow} (version {plan.version})")
-    print(
-        "  agents: "
-        + ", ".join(f"{d.name}@{d.version} [{d.backend}]" for d in plan.agents)
-    )
+    print("  agents: " + ", ".join(f"{d.name}@{d.version} [{d.backend}]" for d in plan.agents))
     print(f"  protocol: {protocol_id}")
     print(f"  digest: {plan.spec_digest}")
     return 0
@@ -210,9 +188,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         with Path(args.input_file).open("r", encoding="utf-8") as handle:
             input_data = json.load(handle)
         if not isinstance(input_data, dict):
-            raise SwarmError(
-                f"input file must contain a JSON object: {args.input_file}"
-            )
+            raise SwarmError(f"input file must contain a JSON object: {args.input_file}")
     if args.store:
         plan.storage_path = args.store
         if _is_postgres_dsn(args.store):
@@ -226,9 +202,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         store = InMemoryRunStore()
     workflow = args.workflow or plan.workflow
     runtime = SwarmRuntime.from_spec(plan, store=store)
-    result = runtime.run(
-        workflow=workflow, input=input_data, idempotency_key=args.idempotency_key
-    )
+    result = runtime.run(workflow=workflow, input=input_data, idempotency_key=args.idempotency_key)
     print(f"workflow: {workflow}")
     print(f"task: {result.task_id}")
     print(f"status: {result.status}")
@@ -277,8 +251,7 @@ def _load_registry_snapshot(path: str) -> list[dict[str, Any]] | None:
     """Read a registry snapshot file, or report why it cannot be read."""
     if not os.path.exists(path):
         print(
-            f"no registry snapshot was found at {path} — nothing has been "
-            "recorded there yet.",
+            f"no registry snapshot was found at {path} — nothing has been recorded there yet.",
             file=sys.stderr,
         )
         return None
@@ -373,10 +346,7 @@ def _cmd_mailboxes_list(args: argparse.Namespace) -> int:
             return 0
         for task in tasks:
             messages = store.list_messages(task.id)
-            print(
-                f"{task.id} [{_task_state_label(task)}]  "
-                f"{len(messages)} message(s)"
-            )
+            print(f"{task.id} [{_task_state_label(task)}]  {len(messages)} message(s)")
             for envelope in messages:
                 print(
                     f"  {envelope.message_id}  kind={envelope.kind}  "
@@ -417,9 +387,7 @@ def _cmd_budgets_show(args: argparse.Namespace) -> int:
             f"max_active_executions={limits.max_active_executions}  "
             f"max_depth={limits.max_depth}"
         )
-        print(
-            f"  settled: tokens={settled_tokens}  cost_minor={settled_cost_minor}"
-        )
+        print(f"  settled: tokens={settled_tokens}  cost_minor={settled_cost_minor}")
         print(
             f"  remaining: tokens={limits.total_tokens - settled_tokens}  "
             f"cost_minor={limits.total_cost_minor - settled_cost_minor}"
@@ -448,13 +416,11 @@ def _open_store(path: str) -> Any | None:
         return PostgresRunStore(path)
     if not os.path.exists(path):
         print(
-            f"no durable store was found at {path} — nothing has been "
-            "recorded there yet.",
+            f"no durable store was found at {path} — nothing has been recorded there yet.",
             file=sys.stderr,
         )
         print(
-            "Run a workflow with --store PATH first, or pass --store PATH "
-            "to a recorded store.",
+            "Run a workflow with --store PATH first, or pass --store PATH to a recorded store.",
             file=sys.stderr,
         )
         return None
@@ -528,9 +494,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
         from pyagent_swarm.report import generate_run_report
 
         try:
-            path = generate_run_report(
-                store, args.run, args.out, registry_snapshot=args.registry
-            )
+            path = generate_run_report(store, args.run, args.out, registry_snapshot=args.registry)
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -665,10 +629,7 @@ def _cmd_tasks_cancel(args: argparse.Namespace) -> int:
         print(f"task {args.task_id} is already {task.state}; nothing to cancel.")
         return 0
     descendants = cancelled - 1
-    print(
-        f"cancelled task {args.task_id} and {descendants} descendant(s): "
-        f"{args.reason}"
-    )
+    print(f"cancelled task {args.task_id} and {descendants} descendant(s): {args.reason}")
     return 0
 
 

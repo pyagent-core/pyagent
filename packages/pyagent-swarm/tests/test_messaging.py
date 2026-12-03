@@ -206,9 +206,7 @@ def test_router_failed_send_leaves_no_outbox_record() -> None:
     router = MailboxRouter()
     router.send(_envelope("msg_1", recipient="task_2"))
     with pytest.raises(IdempotencyConflict):
-        router.send(
-            _envelope("msg_1", recipient="task_2", payload={"text": "other"})
-        )
+        router.send(_envelope("msg_1", recipient="task_2", payload={"text": "other"}))
     assert [e.message_id for e in router.outbox.pending()] == ["msg_1"]
     assert router.mailbox_for("task_2").count() == 1
 

@@ -154,10 +154,7 @@ def main() -> int:
 
     def leaf_handler(context, task):
         return {
-            "summary": (
-                "Leaf research on: "
-                f"{context.task_input.get('question', '')}"
-            ),
+            "summary": (f"Leaf research on: {context.task_input.get('question', '')}"),
             "sources": ["https://example.org/leaf"],
         }
 
@@ -200,9 +197,7 @@ def main() -> int:
         f"ledger: settled {ledger.total_tokens()} tokens, "
         f"{ledger.count_descendants()} descendants, invariant holds"
     )
-    deep_events = [
-        e for e in events if e[0].startswith("swarm.backend.deepagents.")
-    ]
+    deep_events = [e for e in events if e[0].startswith("swarm.backend.deepagents.")]
     print(f"deep-agents backend events: {len(deep_events)}")
     for event_type, _run_id, task_id, payload in deep_events:
         if event_type.endswith((".delegated", ".usage", ".completed")):

@@ -45,9 +45,7 @@ DSN = os.environ.get(
     "host=127.0.0.1 dbname=swarm_test user=swarm_test",
 )
 
-pytestmark = pytest.mark.skipif(
-    PostgresRunStore is None, reason="psycopg is not installed"
-)
+pytestmark = pytest.mark.skipif(PostgresRunStore is None, reason="psycopg is not installed")
 
 
 def _live_store() -> PostgresRunStore:
@@ -153,17 +151,29 @@ def test_live_round_trip(pg_store) -> None:
     task = Task(id="task_1", run_id="run_1", tenant="tenant_1")
     attempt = TaskAttempt(id="attempt_1", task_id="task_1", attempt_number=1)
     receipt = UsageReceipt(
-        id="receipt_1", task_id="task_1", attempt_id="attempt_1",
-        provider="acme", input_tokens=10, output_tokens=5, price_minor=42,
+        id="receipt_1",
+        task_id="task_1",
+        attempt_id="attempt_1",
+        provider="acme",
+        input_tokens=10,
+        output_tokens=5,
+        price_minor=42,
     )
     effect = EffectIntent(
-        id="effect_1", operation_id="op_1", task_id="task_1",
+        id="effect_1",
+        operation_id="op_1",
+        task_id="task_1",
         input_digest="digest_1",
     )
     envelope = MessageEnvelope(
-        message_id="msg_1", run_id="run_1", task_id="task_1",
-        conversation_id="conv_1", sender="parent", recipient="task_1",
-        kind="request", payload={"text": "hi"},
+        message_id="msg_1",
+        run_id="run_1",
+        task_id="task_1",
+        conversation_id="conv_1",
+        sender="parent",
+        recipient="task_1",
+        kind="request",
+        payload={"text": "hi"},
     )
     pg_store.save_run(run)
     pg_store.save_task(task)
@@ -196,12 +206,8 @@ def test_live_crash_injection_loses_no_committed_tasks(pg_store) -> None:
     there, with identical counts.
     """
     for index in range(5):
-        pg_store.save_task(
-            Task(id=f"task_{index}", run_id="run_1", tenant="tenant_1")
-        )
-    pg_store.save_receipt(
-        UsageReceipt(id="receipt_1", task_id="task_0", input_tokens=3)
-    )
+        pg_store.save_task(Task(id=f"task_{index}", run_id="run_1", tenant="tenant_1"))
+    pg_store.save_receipt(UsageReceipt(id="receipt_1", task_id="task_0", input_tokens=3))
     pg_store.save_checkpoint("task_0", {"step": 1})
     before = pg_store.recover()
     pg_store.close()
@@ -236,9 +242,7 @@ def test_live_atomic_reservations_hold_invariant_under_concurrency(
         store = _live_store()
         try:
             barrier.wait(timeout=10)
-            results[index] = store.reserve(
-                "run_1", f"task_{index}", 300, 0, 1000, 100000
-            )
+            results[index] = store.reserve("run_1", f"task_{index}", 300, 0, 1000, 100000)
         except BudgetError as exc:
             results[index] = exc
         finally:
@@ -265,8 +269,11 @@ def test_live_reserve_then_settle_moves_tokens(pg_store) -> None:
     totals = pg_store.allocation_totals("run_1")
     assert totals["reserved_tokens"] == 100
     receipt = UsageReceipt(
-        id="receipt_1", task_id="task_1", input_tokens=60,
-        output_tokens=40, price_minor=50,
+        id="receipt_1",
+        task_id="task_1",
+        input_tokens=60,
+        output_tokens=40,
+        price_minor=50,
     )
     totals = pg_store.settle_reservation("run_1", "task_1", receipt)
     assert totals["reserved_tokens"] == 0
@@ -284,9 +291,14 @@ def test_live_reserve_over_limit_refused(pg_store) -> None:
 
 def test_live_inbox_outbox_persistence(pg_store) -> None:
     envelope = MessageEnvelope(
-        message_id="msg_9", run_id="run_1", task_id="task_1",
-        conversation_id="conv_1", sender="a", recipient="b",
-        kind="request", payload={"text": "hello"},
+        message_id="msg_9",
+        run_id="run_1",
+        task_id="task_1",
+        conversation_id="conv_1",
+        sender="a",
+        recipient="b",
+        kind="request",
+        payload={"text": "hello"},
     )
     pg_store.save_message(envelope)
     pg_store.outbox_add(envelope)
@@ -362,12 +374,12 @@ def test_live_postgres_retention_deletes_expired_tasks(pg_store) -> None:
     old.created_at = utcnow() - timedelta(days=100)
     pg_store.save_task(old)
     pg_store.save_task(Task(id="task_new", run_id="run_1", tenant="t"))
-    pg_store.save_receipt(
-        UsageReceipt(id="receipt_1", task_id="task_old", input_tokens=5)
-    )
+    pg_store.save_receipt(UsageReceipt(id="receipt_1", task_id="task_old", input_tokens=5))
     pg_store.save_effect(
         EffectIntent(
-            id="effect_1", operation_id="op_1", task_id="task_old",
+            id="effect_1",
+            operation_id="op_1",
+            task_id="task_old",
             status=EffectStatus.IN_DOUBT,
         )
     )

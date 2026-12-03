@@ -19,8 +19,11 @@ def _ledger(**limits_kwargs):
 
 def _definition():
     return AgentDefinition.create(
-        namespace="demo", name="child", version="1",
-        backend="deepagents", instructions="Do it.",
+        namespace="demo",
+        name="child",
+        version="1",
+        backend="deepagents",
+        instructions="Do it.",
     )
 
 
@@ -126,8 +129,11 @@ def test_admit_nonpositive_child_tokens():
     engine = PolicyEngine(_ledger())
     with pytest.raises(AdmissionError):
         engine.admit(
-            None, _definition(), ChildLimits(max_tokens=0),
-            depth=1, permissions=frozenset(),
+            None,
+            _definition(),
+            ChildLimits(max_tokens=0),
+            depth=1,
+            permissions=frozenset(),
         )
 
 
@@ -135,29 +141,46 @@ def test_admit_child_deadline_exceeds_parent():
     engine = PolicyEngine(_ledger())
     with pytest.raises(AdmissionError):
         engine.admit(
-            Task(id="p", run_id="r1"), _definition(),
-            ChildLimits(deadline_seconds=300), depth=1,
-            permissions=frozenset(), parent_deadline_seconds=120,
+            Task(id="p", run_id="r1"),
+            _definition(),
+            ChildLimits(deadline_seconds=300),
+            depth=1,
+            permissions=frozenset(),
+            parent_deadline_seconds=120,
         )
     # Equal deadlines and no parent deadline both pass.
     engine.admit(
-        None, _definition(), ChildLimits(deadline_seconds=120), depth=1,
-        permissions=frozenset(), parent_deadline_seconds=120,
+        None,
+        _definition(),
+        ChildLimits(deadline_seconds=120),
+        depth=1,
+        permissions=frozenset(),
+        parent_deadline_seconds=120,
     )
     engine.admit(
-        None, _definition(), ChildLimits(deadline_seconds=300), depth=1,
-        permissions=frozenset(), parent_deadline_seconds=None,
+        None,
+        _definition(),
+        ChildLimits(deadline_seconds=300),
+        depth=1,
+        permissions=frozenset(),
+        parent_deadline_seconds=None,
     )
 
 
 def test_validate_child_limits_capped_to_parent():
     parent = ChildLimits(
-        max_tokens=5000, max_tool_calls=5, max_messages=20,
-        max_attempts=1, deadline_seconds=100,
+        max_tokens=5000,
+        max_tool_calls=5,
+        max_messages=20,
+        max_attempts=1,
+        deadline_seconds=100,
     )
     child = ChildLimits(
-        max_tokens=20000, max_tool_calls=10, max_messages=50,
-        max_attempts=2, deadline_seconds=300,
+        max_tokens=20000,
+        max_tool_calls=10,
+        max_messages=50,
+        max_attempts=2,
+        deadline_seconds=300,
     )
     capped = PolicyEngine.validate_child_limits(parent, child)
     assert capped.max_tokens == 5000
@@ -171,12 +194,18 @@ def test_validate_child_limits_deadline_partial():
     parent = ChildLimits(deadline_seconds=None)
     child = ChildLimits(deadline_seconds=60)
     assert PolicyEngine.validate_child_limits(parent, child).deadline_seconds == 60
-    assert PolicyEngine.validate_child_limits(
-        ChildLimits(deadline_seconds=30), ChildLimits(deadline_seconds=None)
-    ).deadline_seconds == 30
-    assert PolicyEngine.validate_child_limits(
-        ChildLimits(deadline_seconds=None), ChildLimits(deadline_seconds=None)
-    ).deadline_seconds is None
+    assert (
+        PolicyEngine.validate_child_limits(
+            ChildLimits(deadline_seconds=30), ChildLimits(deadline_seconds=None)
+        ).deadline_seconds
+        == 30
+    )
+    assert (
+        PolicyEngine.validate_child_limits(
+            ChildLimits(deadline_seconds=None), ChildLimits(deadline_seconds=None)
+        ).deadline_seconds
+        is None
+    )
     # Child below parent is kept as-is.
     capped = PolicyEngine.validate_child_limits(
         ChildLimits(max_tokens=9000), ChildLimits(max_tokens=100)
@@ -188,9 +217,7 @@ def test_check_permissions_subset_ok_and_rejection():
     PolicyEngine.check_permissions(frozenset({"read"}), frozenset({"read", "write"}))
     PolicyEngine.check_permissions(frozenset(), frozenset())
     with pytest.raises(AdmissionError):
-        PolicyEngine.check_permissions(
-            frozenset({"read", "delete"}), frozenset({"read"})
-        )
+        PolicyEngine.check_permissions(frozenset({"read", "delete"}), frozenset({"read"}))
 
 
 # ---------------------------------------------------------------------------
@@ -215,7 +242,10 @@ def test_policy_admit_requires_live_registration_when_registry_wired():
     # No registration yet: admission is refused.
     with pytest.raises(AdmissionError, match="no live registration"):
         engine.admit(
-            parent, definition, ChildLimits(max_tokens=100), depth=1,
+            parent,
+            definition,
+            ChildLimits(max_tokens=100),
+            depth=1,
             permissions=frozenset(),
         )
     # Register the agent; admission now passes.
@@ -234,7 +264,10 @@ def test_policy_admit_requires_live_registration_when_registry_wired():
         ),
     )
     engine.admit(
-        parent, definition, ChildLimits(max_tokens=100), depth=1,
+        parent,
+        definition,
+        ChildLimits(max_tokens=100),
+        depth=1,
         permissions=frozenset(),
     )
 
@@ -244,6 +277,9 @@ def test_policy_admit_without_registry_preserves_phase_1_behaviour():
     engine = PolicyEngine(ledger)
     parent = Task(id="parent_1", run_id="run1", tenant="tenant_1")
     engine.admit(
-        parent, _definition(), ChildLimits(max_tokens=100), depth=1,
+        parent,
+        _definition(),
+        ChildLimits(max_tokens=100),
+        depth=1,
         permissions=frozenset(),
     )

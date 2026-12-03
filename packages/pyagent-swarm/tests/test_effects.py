@@ -129,17 +129,11 @@ def test_resolve_in_doubt_requires_authorization_and_evidence() -> None:
     with pytest.raises(EffectInDoubtError):
         tracker.dispatch("op_1", lambda intent: None)
     with pytest.raises(ValueError, match="authorization_ref"):
-        tracker.resolve_in_doubt(
-            "op_1", EffectStatus.ACKNOWLEDGED, "", "receipt-123"
-        )
+        tracker.resolve_in_doubt("op_1", EffectStatus.ACKNOWLEDGED, "", "receipt-123")
     with pytest.raises(ValueError, match="evidence"):
-        tracker.resolve_in_doubt(
-            "op_1", EffectStatus.ACKNOWLEDGED, "auth-1", ""
-        )
+        tracker.resolve_in_doubt("op_1", EffectStatus.ACKNOWLEDGED, "auth-1", "")
     with pytest.raises(ValueError, match="cannot resolve"):
-        tracker.resolve_in_doubt(
-            "op_1", EffectStatus.PENDING, "auth-1", "receipt-123"
-        )
+        tracker.resolve_in_doubt("op_1", EffectStatus.PENDING, "auth-1", "receipt-123")
     resolution = tracker.resolve_in_doubt(
         "op_1", EffectStatus.ACKNOWLEDGED, "auth-1", "receipt-123 confirmed"
     )
@@ -148,9 +142,7 @@ def test_resolve_in_doubt_requires_authorization_and_evidence() -> None:
     assert tracker.audit_log() == [resolution]
     # Resolving again is refused: it is no longer IN_DOUBT.
     with pytest.raises(EffectInDoubtError):
-        tracker.resolve_in_doubt(
-            "op_1", EffectStatus.FAILED, "auth-2", "later evidence"
-        )
+        tracker.resolve_in_doubt("op_1", EffectStatus.FAILED, "auth-2", "later evidence")
 
 
 def test_resolve_in_doubt_to_compensated() -> None:
@@ -158,9 +150,7 @@ def test_resolve_in_doubt_to_compensated() -> None:
     tracker.register("op_1", "task_1", {"amount": 10}, "https://pay.example")
     with pytest.raises(EffectInDoubtError):
         tracker.dispatch("op_1", lambda intent: None)
-    tracker.resolve_in_doubt(
-        "op_1", EffectStatus.COMPENSATED, "auth-9", "refund issued ref-7"
-    )
+    tracker.resolve_in_doubt("op_1", EffectStatus.COMPENSATED, "auth-9", "refund issued ref-7")
     assert tracker.get("op_1").status == EffectStatus.COMPENSATED
 
 
@@ -177,8 +167,11 @@ def test_settle_usage_is_idempotent() -> None:
     store = InMemoryRunStore()
     tracker = EffectTracker(store)
     receipt = UsageReceipt(
-        id="receipt_1", task_id="task_1", input_tokens=10,
-        output_tokens=5, price_minor=42,
+        id="receipt_1",
+        task_id="task_1",
+        input_tokens=10,
+        output_tokens=5,
+        price_minor=42,
     )
     settled = tracker.settle_usage(receipt)
     assert settled.settlement_status.value == "settled"

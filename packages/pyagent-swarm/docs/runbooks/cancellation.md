@@ -22,15 +22,13 @@ store = InMemoryRunStore()
 run_id = "run_1"
 task_id = "task_1"
 store.save_run(Run(id=run_id, tenant="tenant_1", principal="host-1"))
-task = Task(id=task_id, run_id=run_id, tenant="tenant_1",
-            state=TaskState.RUNNING)
+task = Task(id=task_id, run_id=run_id, tenant="tenant_1", state=TaskState.RUNNING)
 store.save_task(task)
 
 manager = CancellationManager(store)
 
 # 1. Persist the intent FIRST, before telling the worker anything.
-record = manager.request(task_id, run_id, reason="request withdrawn",
-                         requested_by="operator-1")
+record = manager.request(task_id, run_id, reason="request withdrawn", requested_by="operator-1")
 
 # 2. Propagate to the worker (lease release / backend cancel / message).
 #    This also moves the task to CANCELLED in the store, so no new

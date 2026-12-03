@@ -48,9 +48,7 @@ __all__ = [
 
 def _payload_bytes(payload: dict[str, Any]) -> int:
     """Approximate on-the-wire size of a payload dict, in bytes."""
-    return len(
-        json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
-    )
+    return len(json.dumps(payload, sort_keys=True, default=str).encode("utf-8"))
 
 
 def _payload_digest(payload: dict[str, Any]) -> str:
@@ -99,9 +97,7 @@ class EventBus:
         self._events: list[Event] = []
         self._next_cursor = 1
 
-    def emit(
-        self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]
-    ) -> Event:
+    def emit(self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]) -> Event:
         """Append an event and return it with its assigned cursor."""
         with self._lock:
             event = Event(
@@ -123,9 +119,7 @@ class EventBus:
         """
         with self._lock:
             return [
-                event
-                for event in self._events
-                if event.event_type.startswith(event_type_prefix)
+                event for event in self._events if event.event_type.startswith(event_type_prefix)
             ]
 
     def events_after(self, cursor: int) -> list[Event]:
@@ -136,9 +130,7 @@ class EventBus:
     def events_for_task(self, task_id: str) -> list[Event]:
         """All events for one task, in cursor order."""
         with self._lock:
-            return [
-                event for event in self._events if event.task_id == task_id
-            ]
+            return [event for event in self._events if event.task_id == task_id]
 
 
 # ---------------------------------------------------------------------------
@@ -178,9 +170,10 @@ class PeerGrant:
         """True when this live grant authorizes the send."""
         if self.revoked:
             return False
-        if self.expires_at is not None and (
-            now if now is not None else utcnow()
-        ) >= self.expires_at:
+        if (
+            self.expires_at is not None
+            and (now if now is not None else utcnow()) >= self.expires_at
+        ):
             return False
         if {sender, recipient} != {self.task_a, self.task_b}:
             return False
@@ -275,13 +268,9 @@ class SubscriptionRegistry:
         with self._lock:
             self._subscriptions.pop(subscription_id, None)
         if self._store is not None:
-            self._store.save_checkpoint(
-                f"subscription:{subscription_id}", {"deleted": True}
-            )
+            self._store.save_checkpoint(f"subscription:{subscription_id}", {"deleted": True})
 
-    def restore_from_store(
-        self, subscription_id: str
-    ) -> Subscription | None:
+    def restore_from_store(self, subscription_id: str) -> Subscription | None:
         """Reload a persisted subscription into this registry.
 
         Returns ``None`` when no store is configured, nothing was
@@ -335,9 +324,7 @@ class SubscriptionRegistry:
             cursor = subscription.cursor
             prefix = subscription.event_type_prefix
         events = [
-            event
-            for event in bus.events_after(cursor)
-            if event.event_type.startswith(prefix)
+            event for event in bus.events_after(cursor) if event.event_type.startswith(prefix)
         ]
         if events:
             self.acknowledge(subscription_id, events[-1].cursor)
@@ -434,13 +421,10 @@ class Mailbox:
         now = utcnow()
         if envelope.deadline is not None and envelope.deadline <= now:
             raise AdmissionError(
-                f"message {message_id} already expired at "
-                f"{envelope.deadline.isoformat()}"
+                f"message {message_id} already expired at {envelope.deadline.isoformat()}"
             )
         if envelope.deadline is None and self.ttl_seconds is not None:
-            envelope = replace(
-                envelope, deadline=now + timedelta(seconds=self.ttl_seconds)
-            )
+            envelope = replace(envelope, deadline=now + timedelta(seconds=self.ttl_seconds))
         with self._lock:
             seen_digest = self._seen.get(message_id)
             if seen_digest is not None:
@@ -448,36 +432,28 @@ class Mailbox:
                     return  # Exact duplicate: silently drop.
                 raise IdempotencyConflict(
                     message_id,
-                    f"message_id {message_id} reused with a different "
-                    "payload digest",
+                    f"message_id {message_id} reused with a different payload digest",
                 )
             size = _payload_bytes(envelope.payload)
-            if (
-                self.max_message_bytes is not None
-                and size > self.max_message_bytes
-            ):
+            if self.max_message_bytes is not None and size > self.max_message_bytes:
                 raise AdmissionError(
                     f"message {message_id} is {size} bytes, exceeding "
                     f"max_message_bytes {self.max_message_bytes}"
                 )
             if len(self._queue) >= self.max_messages:
                 raise AdmissionError(
-                    f"mailbox for task {self.task_id} is full "
-                    f"({self.max_messages} messages)"
+                    f"mailbox for task {self.task_id} is full ({self.max_messages} messages)"
                 )
             if self._bytes + size > self.max_bytes:
                 raise AdmissionError(
-                    f"mailbox for task {self.task_id} would exceed "
-                    f"{self.max_bytes} bytes"
+                    f"mailbox for task {self.task_id} would exceed {self.max_bytes} bytes"
                 )
             key = self._conversation_key(envelope)
             sequence = envelope.sequence
             if not sequence:
                 sequence = self._next_sequence.get(key, 1)
                 envelope = replace(envelope, sequence=sequence)
-            self._next_sequence[key] = max(
-                self._next_sequence.get(key, 1), sequence + 1
-            )
+            self._next_sequence[key] = max(self._next_sequence.get(key, 1), sequence + 1)
             self._queue.append(envelope)
             self._seen[message_id] = digest
             self._bytes += size
@@ -497,9 +473,7 @@ class Mailbox:
             envelope = self._queue.popleft()
             self._bytes -= _payload_bytes(envelope.payload)
             self._in_flight[envelope.message_id] = envelope
-            self._attempts[envelope.message_id] = (
-                self._attempts.get(envelope.message_id, 0) + 1
-            )
+            self._attempts[envelope.message_id] = self._attempts.get(envelope.message_id, 0) + 1
             return envelope
 
     def acknowledge(self, message_id: str) -> None:
@@ -511,9 +485,7 @@ class Mailbox:
         """
         with self._lock:
             if message_id not in self._in_flight:
-                raise ProtocolError(
-                    f"cannot acknowledge unknown in-flight message {message_id}"
-                )
+                raise ProtocolError(f"cannot acknowledge unknown in-flight message {message_id}")
             del self._in_flight[message_id]
 
     def nack(self, message_id: str) -> None:
@@ -528,9 +500,7 @@ class Mailbox:
         with self._lock:
             envelope = self._in_flight.pop(message_id, None)
             if envelope is None:
-                raise ProtocolError(
-                    f"cannot nack unknown in-flight message {message_id}"
-                )
+                raise ProtocolError(f"cannot nack unknown in-flight message {message_id}")
             attempts = self._attempts.get(message_id, 1)
             if attempts > self.max_retries:
                 self._dead_letters.append(
@@ -708,10 +678,7 @@ class MailboxRouter:
 
     def _is_parent_child(self, sender: str, recipient: str) -> bool:
         with self._lock:
-            return (
-                self._parents.get(recipient) == sender
-                or self._parents.get(sender) == recipient
-            )
+            return self._parents.get(recipient) == sender or self._parents.get(sender) == recipient
 
     def _is_known(self, task_id: str) -> bool:
         with self._lock:
@@ -745,8 +712,7 @@ class MailboxRouter:
                 )
             if self._is_parent_child(task_a, task_b):
                 raise AdmissionError(
-                    f"{task_a!r} and {task_b!r} are parent and child; "
-                    "no peer grant is needed"
+                    f"{task_a!r} and {task_b!r} are parent and child; no peer grant is needed"
                 )
             now = utcnow()
             grant = PeerGrant(
@@ -757,9 +723,7 @@ class MailboxRouter:
                 kinds=frozenset(kinds) if kinds is not None else frozenset(),
                 conversation_id=conversation_id,
                 expires_at=(
-                    now + timedelta(seconds=ttl_seconds)
-                    if ttl_seconds is not None
-                    else None
+                    now + timedelta(seconds=ttl_seconds) if ttl_seconds is not None else None
                 ),
             )
             self._grants[grant.grant_id] = grant
@@ -788,10 +752,7 @@ class MailboxRouter:
         now = utcnow()
         with self._lock:
             grants = list(self._grants.values())
-        return any(
-            grant.covers(sender, recipient, kind, conversation_id, now)
-            for grant in grants
-        )
+        return any(grant.covers(sender, recipient, kind, conversation_id, now) for grant in grants)
 
     def check_send_allowed(self, envelope: MessageEnvelope) -> None:
         """Raise :class:`AdmissionError` unless the send is permitted.
@@ -827,9 +788,7 @@ class MailboxRouter:
     def send(self, envelope: MessageEnvelope) -> None:
         recipient = envelope.recipient or envelope.task_id
         if not recipient:
-            raise ProtocolError(
-                "message envelope has neither recipient nor task_id"
-            )
+            raise ProtocolError("message envelope has neither recipient nor task_id")
         self.check_send_allowed(envelope)
         self.mailbox_for(recipient).send(envelope)
         self._outbox.add(envelope)

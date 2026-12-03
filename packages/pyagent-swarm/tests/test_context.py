@@ -162,9 +162,7 @@ def test_redact_by_sensitivity() -> None:
 
 
 def test_summarize_result_prefers_summary_and_sources() -> None:
-    result = summarize_result(
-        {"summary": "short answer", "sources": ["a", "b"], "detail": "x"}
-    )
+    result = summarize_result({"summary": "short answer", "sources": ["a", "b"], "detail": "x"})
     assert result == {"summary": "short answer", "sources": ["a", "b"]}
 
 

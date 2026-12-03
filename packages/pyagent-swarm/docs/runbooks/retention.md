@@ -34,18 +34,21 @@ from pyagent_swarm.storage import InMemoryRunStore
 # durable store and the expired records are real ones.
 store = InMemoryRunStore()
 store.save_run(Run(id="run_1", tenant="tenant_1", principal="host-1"))
-store.save_task(Task(
-    id="task_old", run_id="run_1", tenant="tenant_1",
-    state=TaskState.SUCCEEDED,
-    created_at=datetime.now(timezone.utc) - timedelta(days=100),
-))
-store.save_receipt(UsageReceipt(id="rcpt_1", task_id="task_old",
-                                input_tokens=10, output_tokens=5))
+store.save_task(
+    Task(
+        id="task_old",
+        run_id="run_1",
+        tenant="tenant_1",
+        state=TaskState.SUCCEEDED,
+        created_at=datetime.now(timezone.utc) - timedelta(days=100),
+    )
+)
+store.save_receipt(UsageReceipt(id="rcpt_1", task_id="task_old", input_tokens=10, output_tokens=5))
 
 # 1. Dry run first. Nothing is deleted.
 job = RetentionJob(store, RetentionPolicy(tasks_days=90))
 dry = job.run(dry_run=True)
-print(dry.deleted)    # {"tasks": 1}
+print(dry.deleted)  # {"tasks": 1}
 print(dry.preserved)  # {"runs": 1, "receipts": 1, "effects_in_doubt": 0, "outbox_dispatched": 0}
 
 # 2. Check the report: no receipts, IN_DOUBT effects, or unconfirmed

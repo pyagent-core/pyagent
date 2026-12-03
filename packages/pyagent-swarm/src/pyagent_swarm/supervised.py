@@ -139,25 +139,17 @@ class GatewayCredentialBroker:
         payload = dict(payload or {})
         with self._lock:
             if handle.credential_id in self._revoked:
-                raise SwarmError(
-                    f"credential {handle.name} has been revoked"
-                )
+                raise SwarmError(f"credential {handle.name} has been revoked")
             secret = self._secrets.get(handle.credential_id)
             if secret is None:
                 raise SwarmError(f"unknown credential {handle.name}")
-            self._calls.append(
-                {"credential_id": handle.credential_id, "name": handle.name}
-            )
+            self._calls.append({"credential_id": handle.credential_id, "name": handle.name})
         result = operation(secret, payload)
         if isinstance(result, str) and secret in result:
             return result.replace(secret, "[REDACTED]")
         if isinstance(result, dict):
             return {
-                key: (
-                    "[REDACTED]"
-                    if isinstance(value, str) and secret in value
-                    else value
-                )
+                key: ("[REDACTED]" if isinstance(value, str) and secret in value else value)
                 for key, value in result.items()
             }
         return result
@@ -239,8 +231,7 @@ class SupervisedRunner:
             )
         except subprocess.TimeoutExpired as exc:
             raise ResourceLimitExceeded(
-                f"worker exceeded wall-clock limit of "
-                f"{self.limits.max_wall_seconds}s"
+                f"worker exceeded wall-clock limit of {self.limits.max_wall_seconds}s"
             ) from exc
 
     def run_checked(
@@ -368,9 +359,7 @@ class SupervisedWorkerProfile:
     """
 
     worker_id: str
-    broker: GatewayCredentialBroker = field(
-        default_factory=GatewayCredentialBroker
-    )
+    broker: GatewayCredentialBroker = field(default_factory=GatewayCredentialBroker)
     limits: ResourceLimits = field(default_factory=ResourceLimits)
     egress_policy: EgressPolicy = field(default_factory=EgressPolicy)
     _gate: EgressGate | None = field(default=None, repr=False)

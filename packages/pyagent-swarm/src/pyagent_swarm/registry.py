@@ -231,8 +231,7 @@ class EndpointPolicy:
         scheme, sep, rest = locator.partition("://")
         if not sep or not scheme:
             raise AdmissionError(
-                f"locator {locator!r} has no scheme; expected one of "
-                f"{sorted(self.allowed_schemes)}"
+                f"locator {locator!r} has no scheme; expected one of {sorted(self.allowed_schemes)}"
             )
         if scheme not in self.allowed_schemes:
             raise AdmissionError(
@@ -242,13 +241,9 @@ class EndpointPolicy:
         if scheme != "local":
             host = rest.split("/", 1)[0].split("@")[-1].split(":")[0].lower()
             if host in self.blocked_hosts:
-                raise AdmissionError(
-                    f"locator host {host!r} is blocked by endpoint policy"
-                )
+                raise AdmissionError(f"locator host {host!r} is blocked by endpoint policy")
             if not host:
-                raise AdmissionError(
-                    f"locator {locator!r} names no host"
-                )
+                raise AdmissionError(f"locator {locator!r} names no host")
 
 
 # ---------------------------------------------------------------------------
@@ -319,9 +314,7 @@ class Registry:
             signature=signature,
         )
 
-    def verify_bootstrap(
-        self, token: BootstrapToken, now: datetime | None = None
-    ) -> None:
+    def verify_bootstrap(self, token: BootstrapToken, now: datetime | None = None) -> None:
         """Raise :class:`AdmissionError` unless ``token`` is genuine.
 
         Checks, in order: the HMAC-SHA256 signature verifies under the
@@ -330,21 +323,15 @@ class Registry:
         """
         expected = token.sign(self._secret)
         if not hmac.compare_digest(expected, token.signature):
-            raise AdmissionError(
-                f"bootstrap token {token.token_id} failed signature "
-                "verification"
-            )
+            raise AdmissionError(f"bootstrap token {token.token_id} failed signature verification")
         moment = now if now is not None else utcnow()
         if token.is_expired(moment):
             raise AdmissionError(
-                f"bootstrap token {token.token_id} expired at "
-                f"{token.expires_at.isoformat()}"
+                f"bootstrap token {token.token_id} expired at {token.expires_at.isoformat()}"
             )
         with self._lock:
             if token.token_id in self._consumed_bootstrap_tokens:
-                raise AdmissionError(
-                    f"bootstrap token {token.token_id} was already used"
-                )
+                raise AdmissionError(f"bootstrap token {token.token_id} was already used")
 
     # -- registration ---------------------------------------------------
 
@@ -383,17 +370,10 @@ class Registry:
             and request.definition_digest not in self.approved_definitions
         ):
             raise AdmissionError(
-                f"definition digest {request.definition_digest!r} is not "
-                "an approved definition"
+                f"definition digest {request.definition_digest!r} is not an approved definition"
             )
-        if (
-            self.allowed_namespaces is not None
-            and request.namespace not in self.allowed_namespaces
-        ):
-            raise AdmissionError(
-                f"namespace {request.namespace!r} is not owned by this "
-                "registry"
-            )
+        if self.allowed_namespaces is not None and request.namespace not in self.allowed_namespaces:
+            raise AdmissionError(f"namespace {request.namespace!r} is not owned by this registry")
         unsupported = sorted(set(request.protocols) - self.supported_protocols)
         if unsupported:
             raise AdmissionError(
@@ -451,8 +431,7 @@ class Registry:
             return [
                 agent
                 for agent in self._agents.values()
-                if not agent.is_expired(moment)
-                and (tenant is None or agent.tenant == tenant)
+                if not agent.is_expired(moment) and (tenant is None or agent.tenant == tenant)
             ]
 
     def has_live_registration(
@@ -480,9 +459,7 @@ class Registry:
 
     # -- leases: renewal, heartbeat, fencing ----------------------------
 
-    def renew(
-        self, registration_id: str, now: datetime | None = None
-    ) -> RegisteredAgent:
+    def renew(self, registration_id: str, now: datetime | None = None) -> RegisteredAgent:
         """Extend a live lease; renewing an expired lease is refused.
 
         A refused renewal must re-register instead, which bumps the
@@ -492,18 +469,14 @@ class Registry:
         with self._lock:
             agent = self._agents.get(registration_id)
             if agent is None:
-                raise AdmissionError(
-                    f"unknown registration {registration_id}"
-                )
+                raise AdmissionError(f"unknown registration {registration_id}")
             if agent.is_expired(moment):
                 raise AdmissionError(
                     f"registration {registration_id} lease expired at "
                     f"{agent.registration.lease_expiry}; re-register "
                     "instead of renewing"
                 )
-            agent.registration.lease_expiry = moment + timedelta(
-                seconds=self.lease_seconds
-            )
+            agent.registration.lease_expiry = moment + timedelta(seconds=self.lease_seconds)
             agent.last_heartbeat = moment
             self._discovery_cache.clear()
             return agent
@@ -532,16 +505,12 @@ class Registry:
             agent.registration.readiness = readiness
             if load is not None:
                 if not 0.0 <= load <= 1.0:
-                    raise AdmissionError(
-                        f"load must be in [0, 1], got {load}"
-                    )
+                    raise AdmissionError(f"load must be in [0, 1], got {load}")
                 agent.load = load
             self._discovery_cache.clear()
             return agent
 
-    def check_commit_allowed(
-        self, registration_id: str, now: datetime | None = None
-    ) -> None:
+    def check_commit_allowed(self, registration_id: str, now: datetime | None = None) -> None:
         """Raise :class:`AdmissionError` unless the registration may commit.
 
         Fencing at the commit gate: an expired or unknown registration
@@ -552,9 +521,7 @@ class Registry:
         with self._lock:
             agent = self._agents.get(registration_id)
         if agent is None:
-            raise AdmissionError(
-                f"unknown registration {registration_id}: commits fenced"
-            )
+            raise AdmissionError(f"unknown registration {registration_id}: commits fenced")
         if agent.is_expired(moment):
             raise AdmissionError(
                 f"registration {registration_id} lease expired at "
@@ -654,9 +621,8 @@ class Registry:
     def _discover_uncached(
         self, query: DiscoveryQuery, moment: datetime
     ) -> list[DiscoveryCandidate]:
-        if (
-            self.tenant_principals is not None
-            and query.requester not in self.tenant_principals.get(query.tenant, frozenset())
+        if self.tenant_principals is not None and query.requester not in self.tenant_principals.get(
+            query.tenant, frozenset()
         ):
             return []
         eligible: list[DiscoveryCandidate] = []
@@ -688,13 +654,9 @@ class Registry:
             verified = set(registration.verified_capabilities)
             if not set(query.required_capabilities) <= verified:
                 continue
-            desired = set(query.required_capabilities) | set(
-                query.desired_capabilities
-            )
+            desired = set(query.required_capabilities) | set(query.desired_capabilities)
             relevance = len(verified & desired)
-            eligible.append(
-                DiscoveryCandidate(agent=agent, relevance=relevance, load=agent.load)
-            )
+            eligible.append(DiscoveryCandidate(agent=agent, relevance=relevance, load=agent.load))
         eligible.sort(key=lambda c: (-c.relevance, c.load, c.agent.id))
         return eligible[: max(0, query.max_results)]
 
@@ -704,11 +666,7 @@ class Registry:
         """Plain-JSON view of every registration (live and expired)."""
         with self._lock:
             agents = list(self._agents.values())
-        return {
-            "registrations": [
-                _agent_to_snapshot(agent) for agent in agents
-            ]
-        }
+        return {"registrations": [_agent_to_snapshot(agent) for agent in agents]}
 
     def dump_snapshot(self, path: str | Path) -> Path:
         """Write :meth:`snapshot` as JSON to ``path``; returns the path."""
@@ -732,25 +690,17 @@ def _agent_to_snapshot(agent: RegisteredAgent) -> dict[str, Any]:
         "version": agent.version,
         "definition_digest": registration.definition_digest,
         "locator": registration.locator,
-        "advertised_capabilities": sorted(
-            c.value for c in registration.advertised_capabilities
-        ),
-        "verified_capabilities": sorted(
-            c.value for c in registration.verified_capabilities
-        ),
+        "advertised_capabilities": sorted(c.value for c in registration.advertised_capabilities),
+        "verified_capabilities": sorted(c.value for c in registration.verified_capabilities),
         "incarnation": registration.incarnation,
         "readiness": registration.readiness,
         "lease_expiry": (
-            registration.lease_expiry.isoformat()
-            if registration.lease_expiry is not None
-            else None
+            registration.lease_expiry.isoformat() if registration.lease_expiry is not None else None
         ),
         "protocols": sorted(agent.protocols),
         "load": agent.load,
         "last_heartbeat": (
-            agent.last_heartbeat.isoformat()
-            if agent.last_heartbeat is not None
-            else None
+            agent.last_heartbeat.isoformat() if agent.last_heartbeat is not None else None
         ),
     }
 
@@ -763,10 +713,6 @@ def load_registry_snapshot(path: str | Path) -> list[dict[str, Any]]:
     """
     with Path(path).open("r", encoding="utf-8") as handle:
         data = json.load(handle)
-    if not isinstance(data, dict) or not isinstance(
-        data.get("registrations"), list
-    ):
-        raise AdmissionError(
-            f"registry snapshot {path} is not a registry snapshot file"
-        )
+    if not isinstance(data, dict) or not isinstance(data.get("registrations"), list):
+        raise AdmissionError(f"registry snapshot {path} is not a registry snapshot file")
     return list(data["registrations"])

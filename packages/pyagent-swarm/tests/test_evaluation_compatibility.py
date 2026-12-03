@@ -67,18 +67,12 @@ def test_compat_sqlite_and_postgres_record_the_same_run(tmp_path: Path):
         try:
             _, _, _, pg_run = run_recursive_research(pg_store)
             _, _, _, lite_run = run_recursive_research(sqlite_store)
-            assert _receipt_totals(pg_store, pg_run) == _receipt_totals(
-                sqlite_store, lite_run
-            )
+            assert _receipt_totals(pg_store, pg_run) == _receipt_totals(sqlite_store, lite_run)
             assert _receipt_totals(pg_store, pg_run) == (3, 3, 0)
             # Attempts: one per task on both stores.
-            pg_attempts = sum(
-                len(pg_store.get_attempts(t.id))
-                for t in pg_store.list_tasks(pg_run)
-            )
+            pg_attempts = sum(len(pg_store.get_attempts(t.id)) for t in pg_store.list_tasks(pg_run))
             lite_attempts = sum(
-                len(sqlite_store.get_attempts(t.id))
-                for t in sqlite_store.list_tasks(lite_run)
+                len(sqlite_store.get_attempts(t.id)) for t in sqlite_store.list_tasks(lite_run)
             )
             assert pg_attempts == lite_attempts == 3
         finally:
@@ -110,9 +104,7 @@ def test_compat_native_and_deepagents_mixed_dispatch():
             return self
 
     model = BindableFakeChatModel(
-        responses=[
-            AIMessage(content="Deep research note https://example.org/deep")
-        ]
+        responses=[AIMessage(content="Deep research note https://example.org/deep")]
     )
     native = NativeBackend()
     backend = DeepAgentsBackend(model, native_backend=native)
@@ -294,10 +286,7 @@ def test_compat_mcp_supported_versions_negotiate(tmp_path: Path):
 
     assert SUPPORTED_MCP_VERSIONS == ("2025-06-18", "2024-11-05")
     server_path = (
-        Path(__file__).resolve().parent.parent
-        / "examples"
-        / "remote_delegation"
-        / "mcp_server.py"
+        Path(__file__).resolve().parent.parent / "examples" / "remote_delegation" / "mcp_server.py"
     )
     gateway = MCPGateway(
         tenant="tenant-1",

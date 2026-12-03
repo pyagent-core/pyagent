@@ -89,16 +89,12 @@ class RetentionJob:
     then run for real.
     """
 
-    def __init__(
-        self, store: RunStore, policy: RetentionPolicy | None = None
-    ) -> None:
+    def __init__(self, store: RunStore, policy: RetentionPolicy | None = None) -> None:
         self._store = store
         self.policy = policy or RetentionPolicy()
         self._lock = threading.RLock()
 
-    def run(
-        self, *, dry_run: bool = True, now: datetime | None = None
-    ) -> RetentionReport:
+    def run(self, *, dry_run: bool = True, now: datetime | None = None) -> RetentionReport:
         """Run the retention pass; return the report.
 
         Receipts, ``IN_DOUBT`` effects, and unconfirmed
@@ -113,9 +109,7 @@ class RetentionJob:
             return self._run_sqlite(store, dry_run=dry_run, now=moment)  # type: ignore[arg-type]
         if hasattr(store, "_tasks"):
             return self._run_in_memory(store, dry_run=dry_run, now=moment)  # type: ignore[arg-type]
-        raise ValueError(
-            f"retention is not supported for store type {type(store).__name__}"
-        )
+        raise ValueError(f"retention is not supported for store type {type(store).__name__}")
 
     # -- Postgres ------------------------------------------------------------
 
@@ -139,27 +133,21 @@ class RetentionJob:
                     if cutoff is None:
                         report.preserved[name] = self._pg_count(cur, table)
                         continue
-                    report.deleted[name] = self._pg_delete(
-                        cur, table, cutoff, dry_run
-                    )
+                    report.deleted[name] = self._pg_delete(cur, table, cutoff, dry_run)
                 # Outbox: only dispatched messages, never pending ones.
                 cutoff = policy.cutoff(policy.outbox_dispatched_days, now)
                 if cutoff is None:
                     report.preserved["outbox"] = self._pg_count(cur, "outbox")
                 else:
-                    report.deleted["outbox"] = self._pg_delete_outbox(
-                        cur, cutoff, dry_run
-                    )
+                    report.deleted["outbox"] = self._pg_delete_outbox(cur, cutoff, dry_run)
                 # Preserved by rule, whatever the policy says.
                 cur.execute(
-                    "SELECT COUNT(*) FROM receipts "
-                    "WHERE data->>'created_at' < %s",
+                    "SELECT COUNT(*) FROM receipts WHERE data->>'created_at' < %s",
                     (now.isoformat(),),
                 )
                 report.preserved["receipts"] = int(cur.fetchone()[0])
                 cur.execute(
-                    "SELECT COUNT(*) FROM effects "
-                    "WHERE data->>'status' = %s",
+                    "SELECT COUNT(*) FROM effects WHERE data->>'status' = %s",
                     (EffectStatus.IN_DOUBT.value,),
                 )
                 report.preserved["effects_in_doubt"] = int(cur.fetchone()[0])
@@ -167,9 +155,7 @@ class RetentionJob:
                     "SELECT COUNT(*) FROM cancellations WHERE status != %s",
                     ("confirmed",),
                 )
-                report.preserved["cancellations_unconfirmed"] = int(
-                    cur.fetchone()[0]
-                )
+                report.preserved["cancellations_unconfirmed"] = int(cur.fetchone()[0])
             if not dry_run:
                 store.conn.commit()
             else:
@@ -185,8 +171,7 @@ class RetentionJob:
     def _pg_delete(cur: Any, table: str, cutoff: datetime, dry_run: bool) -> int:
         # created_at is stored as ISO text inside the JSONB payload.
         cur.execute(
-            f"SELECT COUNT(*) FROM {table} "
-            f"WHERE (data->>'created_at') < %s",
+            f"SELECT COUNT(*) FROM {table} WHERE (data->>'created_at') < %s",
             (cutoff.isoformat(),),
         )
         count = int(cur.fetchone()[0])
@@ -200,15 +185,13 @@ class RetentionJob:
     @staticmethod
     def _pg_delete_outbox(cur: Any, cutoff: datetime, dry_run: bool) -> int:
         cur.execute(
-            "SELECT COUNT(*) FROM outbox WHERE dispatched = TRUE "
-            "AND (data->>'created_at') < %s",
+            "SELECT COUNT(*) FROM outbox WHERE dispatched = TRUE AND (data->>'created_at') < %s",
             (cutoff.isoformat(),),
         )
         count = int(cur.fetchone()[0])
         if not dry_run and count:
             cur.execute(
-                "DELETE FROM outbox WHERE dispatched = TRUE "
-                "AND (data->>'created_at') < %s",
+                "DELETE FROM outbox WHERE dispatched = TRUE AND (data->>'created_at') < %s",
                 (cutoff.isoformat(),),
             )
         return count
@@ -249,9 +232,7 @@ class RetentionJob:
             # Runs have no created_at column in the SQLite schema.
             row = conn.execute("SELECT COUNT(*) FROM runs").fetchone()
             report.preserved["runs"] = int(row[0])
-            row = conn.execute(
-                "SELECT COUNT(*) FROM outbox WHERE dispatched = 1"
-            ).fetchone()
+            row = conn.execute("SELECT COUNT(*) FROM outbox WHERE dispatched = 1").fetchone()
             report.preserved["outbox_dispatched"] = int(row[0])
             row = conn.execute("SELECT COUNT(*) FROM receipts").fetchone()
             report.preserved["receipts"] = int(row[0])
@@ -262,9 +243,7 @@ class RetentionJob:
         return report
 
     @staticmethod
-    def _sqlite_delete_created_at(
-        conn: Any, table: str, cutoff: datetime, dry_run: bool
-    ) -> int:
+    def _sqlite_delete_created_at(conn: Any, table: str, cutoff: datetime, dry_run: bool) -> int:
         row = conn.execute(
             f"SELECT COUNT(*) FROM {table} WHERE created_at < ?",
             (cutoff.isoformat(),),
@@ -315,16 +294,12 @@ class RetentionJob:
             # never deleted, and attempts/messages without their
             # task are kept as audit evidence.
             report.preserved["runs"] = len(store._runs)
-            report.preserved["receipts"] = sum(
-                len(v) for v in store._receipts.values()
-            )
+            report.preserved["receipts"] = sum(len(v) for v in store._receipts.values())
             report.preserved["effects_in_doubt"] = sum(
                 1
                 for effects in store._effects.values()
                 for effect in effects
                 if effect.status == EffectStatus.IN_DOUBT
             )
-            report.preserved["outbox_dispatched"] = len(
-                store._outbox_dispatched
-            )
+            report.preserved["outbox_dispatched"] = len(store._outbox_dispatched)
         return report

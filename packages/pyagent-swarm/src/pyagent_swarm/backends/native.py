@@ -55,9 +55,7 @@ Handler = Callable[[ChildContext, Task], dict[str, Any]]
 
 #: A legacy text-only callable: takes message dicts, returns text, and
 #: may be synchronous or asynchronous.
-TextCallable = Callable[
-    [list[dict[str, Any]]], str | Coroutine[Any, Any, str]
-]
+TextCallable = Callable[[list[dict[str, Any]]], str | Coroutine[Any, Any, str]]
 
 
 def _zero_usage() -> dict[str, int]:
@@ -116,9 +114,7 @@ def _driver_state(
     )
     return {
         "messages": messages,
-        "definition": (
-            f"{definition.namespace}/{definition.name}@{definition.version}"
-        ),
+        "definition": (f"{definition.namespace}/{definition.name}@{definition.version}"),
     }
 
 
@@ -148,9 +144,7 @@ class ModelDriver(Protocol):
     model: str
     supports_tools: bool
 
-    def step(
-        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
-    ) -> ModelTurn:
+    def step(self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]) -> ModelTurn:
         """Run one model step against ``state`` with ``tools`` under ``limits``."""
         ...
 
@@ -171,9 +165,7 @@ class TextCallableDriver:
         self._callable = callable
         self.model = model
 
-    def step(
-        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
-    ) -> ModelTurn:
+    def step(self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]) -> ModelTurn:
         messages = state.get("messages", []) or []
         text = self._call(messages)
         return ModelTurn(
@@ -219,9 +211,7 @@ class MockModelDriver:
         self._index = 0
         self.call_count = 0
 
-    def step(
-        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
-    ) -> ModelTurn:
+    def step(self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]) -> ModelTurn:
         response = self._responses[self._index % len(self._responses)]
         self._index += 1
         self.call_count += 1

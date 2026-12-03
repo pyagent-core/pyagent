@@ -52,8 +52,7 @@ def _live_conn():
 def _tables(conn) -> set[str]:
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'public'"
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
         )
         names = {row[0] for row in cur.fetchall()}
     conn.commit()
@@ -92,9 +91,7 @@ def test_rollout_rehearsal_migrate_verify_rollback_restore():
         try:
             run_id = new_id("run")
             task_id = new_id("task")
-            store.save_run(
-                Run(id=run_id, tenant="tenant_1", principal="host-1")
-            )
+            store.save_run(Run(id=run_id, tenant="tenant_1", principal="host-1"))
             store.save_task(
                 Task(
                     id=task_id,
@@ -172,9 +169,7 @@ def test_rollout_rehearsal_full_teardown_and_reapply():
         store = PostgresRunStore(DSN)
         try:
             run_id = new_id("run")
-            store.save_run(
-                Run(id=run_id, tenant="tenant_1", principal="host-1")
-            )
+            store.save_run(Run(id=run_id, tenant="tenant_1", principal="host-1"))
             assert store.get_run(run_id) is not None
             assert store.applied_migrations() == [1, 2, 3, 4]
         finally:

@@ -197,9 +197,7 @@ def test_sqlite_persists_across_close_reopen(tmp_path: Path) -> None:
         assert len(reopened.get_attempts("task_1")) == 1
         assert len(reopened.get_receipts("task_1")) == 1
         assert len(reopened.get_effects("task_1")) == 1
-        assert [e.message_id for e in reopened.list_messages("task_1")] == [
-            "msg_1"
-        ]
+        assert [e.message_id for e in reopened.list_messages("task_1")] == ["msg_1"]
         assert reopened.get_checkpoint("task_1") == {"state": "halfway"}
         assert [e.message_id for e in reopened.outbox_pending()] == ["msg_2"]
     finally:

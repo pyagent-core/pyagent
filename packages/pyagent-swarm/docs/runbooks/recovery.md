@@ -21,8 +21,7 @@ from pyagent_swarm.workers import LeaseManager, PostgresLeaseStore
 store = PostgresRunStore(os.environ["PYAGENT_SWARM_PG_DSN"])
 run_id = "run_recovery_doc"
 store.save_run(Run(id=run_id, tenant="tenant_1", principal="host-1"))
-store.save_task(Task(id="task_rec_1", run_id=run_id, tenant="tenant_1",
-                     state=TaskState.RUNNING))
+store.save_task(Task(id="task_rec_1", run_id=run_id, tenant="tenant_1", state=TaskState.RUNNING))
 manager = LeaseManager(PostgresLeaseStore(store), store)
 manager.acquire("task_rec_1", "worker_a", ttl_seconds=60)
 
@@ -30,10 +29,10 @@ manager.acquire("task_rec_1", "worker_a", ttl_seconds=60)
 #    and re-read committed state from the store.
 report = manager.recover_worker("worker_a", run_id)
 
-print(report.resumed_task_ids)   # non-terminal tasks: safe to resume
-print(report.fenced_task_ids)    # terminal tasks: done, never re-run
+print(report.resumed_task_ids)  # non-terminal tasks: safe to resume
+print(report.fenced_task_ids)  # terminal tasks: done, never re-run
 print(report.in_doubt_task_ids)  # state could not be read: investigate
-print(report.allocation)         # settled + reserved totals from the store
+print(report.allocation)  # settled + reserved totals from the store
 
 # 2. Verify the allocation survived the crash unchanged.
 manager.check_allocation(run_id, RunLimits(total_tokens=100000))

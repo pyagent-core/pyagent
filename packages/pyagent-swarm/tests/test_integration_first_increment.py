@@ -36,9 +36,7 @@ def _report(summary: str) -> dict:
 
 def _register_recursive_handlers(runtime):
     """Register spawning coordinator/researcher handlers on a runtime."""
-    coordinator = next(
-        d for d in runtime.list_agents() if d.name == "coordinator"
-    )
+    coordinator = next(d for d in runtime.list_agents() if d.name == "coordinator")
     researcher = next(d for d in runtime.list_agents() if d.name == "researcher")
 
     def researcher_handler(context, task):
@@ -72,9 +70,7 @@ def _register_recursive_handlers(runtime):
         child = results[0].summary if results else "no result"
         return _report(f"Coordinated: {child}")
 
-    runtime.register_definition(
-        coordinator, handler=coordinator_handler
-    )
+    runtime.register_definition(coordinator, handler=coordinator_handler)
     runtime.register_definition(researcher, handler=researcher_handler)
     return coordinator, researcher
 
@@ -83,9 +79,7 @@ def test_first_increment_from_blueprint_end_to_end():
     """§16.2: from_blueprint -> run -> root/child/grandchild, all succeeded."""
     if not EXAMPLE_SPEC.exists():
         pytest.skip(f"example spec missing: {EXAMPLE_SPEC}")
-    runtime = SwarmRuntime.from_blueprint(
-        str(EXAMPLE_SPEC), store=InMemoryRunStore()
-    )
+    runtime = SwarmRuntime.from_blueprint(str(EXAMPLE_SPEC), store=InMemoryRunStore())
     assert {d.name for d in runtime.list_agents()} == {"coordinator", "researcher"}
     _register_recursive_handlers(runtime)
     result = runtime.run(
@@ -144,9 +138,7 @@ def test_concurrent_spawns_cannot_violate_allocations():
     (settled + reserved <= root) holds throughout."""
     from pyagent_swarm.contracts import AgentDefinition
 
-    runtime = SwarmRuntime(
-        store=InMemoryRunStore(), limits=RunLimits(total_tokens=1000)
-    )
+    runtime = SwarmRuntime(store=InMemoryRunStore(), limits=RunLimits(total_tokens=1000))
     sleeper = AgentDefinition.create(
         namespace="swarm",
         name="sleeper",
@@ -173,9 +165,7 @@ def test_concurrent_spawns_cannot_violate_allocations():
         try:
             handle = session.spawn(
                 sleeper,
-                TaskSpec(
-                    input={"question": f"q{i}"}, protocol="research-report/v1"
-                ),
+                TaskSpec(input={"question": f"q{i}"}, protocol="research-report/v1"),
                 limits=ChildLimits(max_tokens=400),
             )
             outcomes.append(("ok", handle))
@@ -249,9 +239,7 @@ def test_waiting_parent_does_not_block_child():
 
     runtime.register_definition(parent, handler=parent_handler)
     runtime.register_definition(leaf, handler=leaf_handler)
-    result = runtime.run(
-        workflow="waiting-parent", input={"question": "waiting"}
-    )
+    result = runtime.run(workflow="waiting-parent", input={"question": "waiting"})
     assert result.status == TaskState.SUCCEEDED
     # The parent waited ~0.5s (it did not return instantly) and the leaf
     # finished inside that window: the child ran while the parent waited.

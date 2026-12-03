@@ -94,12 +94,8 @@ def _coordinator(runtime, researcher):
 def _recursive_runtime():
     runtime = SwarmRuntime(store=InMemoryRunStore())
     coordinator, researcher = _definitions()
-    runtime.register_definition(
-        coordinator, handler=_coordinator(runtime, researcher)
-    )
-    runtime.register_definition(
-        researcher, handler=_spawning_researcher(runtime, researcher)
-    )
+    runtime.register_definition(coordinator, handler=_coordinator(runtime, researcher))
+    runtime.register_definition(researcher, handler=_spawning_researcher(runtime, researcher))
     return runtime, coordinator, researcher
 
 
@@ -159,19 +155,11 @@ def test_task_tree_text_shows_three_levels():
 
 
 def test_depth_limit_refuses_grandchild():
-    runtime = SwarmRuntime(
-        store=InMemoryRunStore(), limits=RunLimits(max_depth=1)
-    )
+    runtime = SwarmRuntime(store=InMemoryRunStore(), limits=RunLimits(max_depth=1))
     coordinator, researcher = _definitions()
-    runtime.register_definition(
-        coordinator, handler=_coordinator(runtime, researcher)
-    )
-    runtime.register_definition(
-        researcher, handler=_spawning_researcher(runtime, researcher)
-    )
-    result = runtime.run(
-        workflow="recursive-research", input={"question": "Depth test."}
-    )
+    runtime.register_definition(coordinator, handler=_coordinator(runtime, researcher))
+    runtime.register_definition(researcher, handler=_spawning_researcher(runtime, researcher))
+    result = runtime.run(workflow="recursive-research", input={"question": "Depth test."})
     # The coordinator still succeeds (it reports the failed child), but
     # no grandchild exists and the child failed admission.
     run_id = runtime.get_task(result.task_id).run_id
@@ -217,9 +205,7 @@ def test_run_idempotent_key_returns_same_result():
 def test_spawn_idempotent_same_handle_and_conflict():
     runtime = SwarmRuntime(store=InMemoryRunStore())
     leaf = _leaf_definition()
-    runtime.register_definition(
-        leaf, handler=lambda c, t: _report("leaf done")
-    )
+    runtime.register_definition(leaf, handler=lambda c, t: _report("leaf done"))
     run = runtime.create_run({"question": "idem"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)
@@ -267,9 +253,7 @@ def test_unauthorized_spawn_rejected_before_dispatch():
             outcome["error"] = None
         except AdmissionError as exc:
             outcome["error"] = str(exc)
-        outcome["no_task_created"] = (
-            len(runtime.store.list_tasks(task.run_id)) == before
-        )
+        outcome["no_task_created"] = len(runtime.store.list_tasks(task.run_id)) == before
         handle = session.spawn(
             researcher,
             TaskSpec(
@@ -281,13 +265,9 @@ def test_unauthorized_spawn_rejected_before_dispatch():
         return _report(f"Coordinated: {results[0].summary}")
 
     runtime.register_definition(coordinator, handler=coordinator_handler)
-    runtime.register_definition(
-        researcher, handler=lambda c, t: _report("leaf research")
-    )
+    runtime.register_definition(researcher, handler=lambda c, t: _report("leaf research"))
     runtime.register_definition(bad)
-    result = runtime.run(
-        workflow="recursive-research", input={"question": "Auth test."}
-    )
+    result = runtime.run(workflow="recursive-research", input={"question": "Auth test."})
     assert result.status == TaskState.SUCCEEDED
     assert outcome["error"] is not None
     assert "delete" in outcome["error"] or "shell" in outcome["error"]
@@ -295,9 +275,7 @@ def test_unauthorized_spawn_rejected_before_dispatch():
 
 
 def test_small_budget_refuses_second_spawn():
-    runtime = SwarmRuntime(
-        store=InMemoryRunStore(), limits=RunLimits(total_tokens=1000)
-    )
+    runtime = SwarmRuntime(store=InMemoryRunStore(), limits=RunLimits(total_tokens=1000))
     sleeper = _leaf_definition(name="sleeper")
 
     def handler(context, task):
@@ -339,9 +317,7 @@ def test_wait_timeout_returns_only_completed():
     run = runtime.create_run({"question": "timeout"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)
-    handle = session.spawn(
-        slow, TaskSpec(input={"question": "s"}, protocol="research-report/v1")
-    )
+    handle = session.spawn(slow, TaskSpec(input={"question": "s"}, protocol="research-report/v1"))
     assert runtime.wait([handle], mode="all", timeout=0.1) == []
     late = runtime.wait([handle], mode="all", timeout=10)
     assert len(late) == 1 and late[0].status == TaskState.SUCCEEDED
@@ -362,12 +338,8 @@ def test_wait_any_returns_first_completed():
     run = runtime.create_run({"question": "any"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)
-    h_fast = session.spawn(
-        fast, TaskSpec(input={"question": "f"}, protocol="research-report/v1")
-    )
-    h_slow = session.spawn(
-        slow, TaskSpec(input={"question": "s"}, protocol="research-report/v1")
-    )
+    h_fast = session.spawn(fast, TaskSpec(input={"question": "f"}, protocol="research-report/v1"))
+    h_slow = session.spawn(slow, TaskSpec(input={"question": "s"}, protocol="research-report/v1"))
     first = runtime.wait([h_fast, h_slow], mode="any", timeout=10)
     assert len(first) == 1 and first[0].summary == "fast"
     rest = runtime.wait([h_fast, h_slow], mode="all", timeout=10)
@@ -393,9 +365,7 @@ def test_wait_cycle_self_raises_protocol_error():
     run = runtime.create_run({"question": "cycle"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)
-    handle = session.spawn(
-        cycler, TaskSpec(input={"question": "c"}, protocol="research-report/v1")
-    )
+    handle = session.spawn(cycler, TaskSpec(input={"question": "c"}, protocol="research-report/v1"))
     results = runtime.wait([handle], mode="all", timeout=10)
     assert results and results[0].summary == "cycle detected"
 
@@ -433,11 +403,7 @@ def test_cancellation_propagates_to_descendants():
     deadline = time.time() + 10
     leaf_id = None
     while time.time() < deadline:
-        leaves = [
-            t
-            for t in runtime.store.list_tasks(run.id)
-            if t.definition == "swarm/leaf@1.0.0"
-        ]
+        leaves = [t for t in runtime.store.list_tasks(run.id) if t.definition == "swarm/leaf@1.0.0"]
         if leaves:
             leaf_id = leaves[0].id
             break
@@ -453,18 +419,14 @@ def test_cancellation_propagates_to_descendants():
 
 def test_cancelling_terminal_task_is_noop():
     runtime, _, _ = _recursive_runtime()
-    result = runtime.run(
-        workflow="recursive-research", input={"question": "Done."}
-    )
+    result = runtime.run(workflow="recursive-research", input={"question": "Done."})
     task = runtime.cancel_task(result.task_id, "too late")
     assert task.state == TaskState.SUCCEEDED
 
 
 def test_spawn_from_terminal_parent_rejected():
     runtime, _, _ = _recursive_runtime()
-    result = runtime.run(
-        workflow="recursive-research", input={"question": "Done."}
-    )
+    result = runtime.run(workflow="recursive-research", input={"question": "Done."})
     root = runtime.get_task(result.task_id)
     session = runtime.session_for(root)
     with pytest.raises(AdmissionError):
@@ -482,15 +444,11 @@ def test_spawn_from_terminal_parent_rejected():
 def test_invalid_output_marks_task_failed():
     runtime = SwarmRuntime(store=InMemoryRunStore())
     bad = _leaf_definition(name="bad")
-    runtime.register_definition(
-        bad, handler=lambda c, t: {"summary": "no sources", "sources": []}
-    )
+    runtime.register_definition(bad, handler=lambda c, t: {"summary": "no sources", "sources": []})
     run = runtime.create_run({"question": "invalid"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)
-    handle = session.spawn(
-        bad, TaskSpec(input={"question": "x"}, protocol="research-report/v1")
-    )
+    handle = session.spawn(bad, TaskSpec(input={"question": "x"}, protocol="research-report/v1"))
     results = runtime.wait([handle], mode="all", timeout=10)
     assert results[0].status == TaskState.FAILED
     assert runtime.get_task(handle.task_id).state == TaskState.FAILED
@@ -507,9 +465,7 @@ def test_handler_exception_marks_task_failed():
     run = runtime.create_run({"question": "boom"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)
-    handle = session.spawn(
-        boom, TaskSpec(input={"question": "x"}, protocol="research-report/v1")
-    )
+    handle = session.spawn(boom, TaskSpec(input={"question": "x"}, protocol="research-report/v1"))
     results = runtime.wait([handle], mode="all", timeout=10)
     assert results[0].status == TaskState.FAILED
     assert runtime.get_task(handle.task_id).error == "boom"
@@ -555,9 +511,7 @@ def test_session_send_delivers_and_events_recorded():
         protocols=("research-report/v1",),
     )
     runtime.register_definition(parent_as_coordinator, handler=parent_handler)
-    result = runtime.run(
-        workflow="test", input={"question": "messaging"}
-    )
+    result = runtime.run(workflow="test", input={"question": "messaging"})
     assert result.status == TaskState.SUCCEEDED
     assert seen["count"] == 1
     assert seen["pending"][0].payload["text"] == "hello child"
@@ -570,9 +524,7 @@ def test_session_send_delivers_and_events_recorded():
 def test_delegate_local_registration_only():
     runtime = SwarmRuntime(store=InMemoryRunStore())
     leaf = _leaf_definition(name="leaf")
-    runtime.register_definition(
-        leaf, handler=lambda c, t: _report("leaf done")
-    )
+    runtime.register_definition(leaf, handler=lambda c, t: _report("leaf done"))
     run = runtime.create_run({"question": "delegate"})
     root = runtime.get_task(run.root_task_id)
     session = runtime.session_for(root)

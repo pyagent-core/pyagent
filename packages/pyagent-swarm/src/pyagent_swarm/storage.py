@@ -94,9 +94,7 @@ def _to_jsonable(obj: Any) -> Any:
     if isinstance(obj, Enum):
         return obj.value
     if is_dataclass(obj):
-        return {
-            f.name: _to_jsonable(getattr(obj, f.name)) for f in fields(obj)
-        }
+        return {f.name: _to_jsonable(getattr(obj, f.name)) for f in fields(obj)}
     if isinstance(obj, dict):
         return {str(key): _to_jsonable(value) for key, value in obj.items()}
     if isinstance(obj, (list, tuple, set, frozenset)):
@@ -148,14 +146,10 @@ def _decode(value: Any, hint: Any) -> Any:
     if origin is tuple:
         if len(args) == 2 and args[1] is Ellipsis:
             return tuple(_decode(item, args[0]) for item in value)
-        return tuple(
-            _decode(item, arg) for item, arg in zip(value, args, strict=True)
-        )
+        return tuple(_decode(item, arg) for item, arg in zip(value, args, strict=True))
     if origin is dict:
         value_hint = args[1] if len(args) == 2 else Any
-        return {
-            key: _decode(item, value_hint) for key, item in value.items()
-        }
+        return {key: _decode(item, value_hint) for key, item in value.items()}
     if isinstance(hint, type) and isinstance(value, hint):
         return value
     if isinstance(hint, type):
@@ -323,9 +317,7 @@ class InMemoryRunStore(RunStore):
 
     def list_tasks(self, run_id: str) -> list[Task]:
         with self._lock:
-            tasks = [
-                task for task in self._tasks.values() if task.run_id == run_id
-            ]
+            tasks = [task for task in self._tasks.values() if task.run_id == run_id]
             tasks.sort(key=lambda t: (t.created_at, t.id))
             return copy.deepcopy(tasks)
 
@@ -376,21 +368,14 @@ class InMemoryRunStore(RunStore):
 
     def outbox_add(self, envelope: MessageEnvelope) -> None:
         with self._lock:
-            if any(
-                item.message_id == envelope.message_id
-                for item in self._outbox
-            ):
+            if any(item.message_id == envelope.message_id for item in self._outbox):
                 return
             self._outbox.append(copy.deepcopy(envelope))
 
     def outbox_pending(self) -> list[MessageEnvelope]:
         with self._lock:
             return copy.deepcopy(
-                [
-                    item
-                    for item in self._outbox
-                    if item.message_id not in self._outbox_dispatched
-                ]
+                [item for item in self._outbox if item.message_id not in self._outbox_dispatched]
             )
 
     def outbox_mark_dispatched(self, message_id: str) -> None:
@@ -445,9 +430,7 @@ class SqliteRunStore(RunStore):
     def __init__(self, path: str | Path, timeout: float = 5.0) -> None:
         self.path = str(path)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(
-            self.path, timeout=timeout, check_same_thread=False
-        )
+        self._conn = sqlite3.connect(self.path, timeout=timeout, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.execute("PRAGMA foreign_keys = ON")
@@ -512,15 +495,12 @@ class SqliteRunStore(RunStore):
             else:
                 self._conn.execute("COMMIT")
 
-    def _put(
-        self, table: str, columns: tuple[str, ...], values: tuple[Any, ...]
-    ) -> None:
+    def _put(self, table: str, columns: tuple[str, ...], values: tuple[Any, ...]) -> None:
         placeholders = ", ".join("?" for _ in columns)
         names = ", ".join(columns)
         with self._transaction():
             self._conn.execute(
-                f"INSERT OR REPLACE INTO {table} ({names}) "
-                f"VALUES ({placeholders})",
+                f"INSERT OR REPLACE INTO {table} ({names}) VALUES ({placeholders})",
                 values,
             )
 
@@ -532,9 +512,7 @@ class SqliteRunStore(RunStore):
             ).fetchone()
             return row["data"] if row is not None else None
 
-    def _list_by_task(
-        self, table: str, task_id: str, cls: type[_T]
-    ) -> list[_T]:
+    def _list_by_task(self, table: str, task_id: str, cls: type[_T]) -> list[_T]:
         with self._lock:
             rows = self._conn.execute(
                 f"SELECT data FROM {table} WHERE task_id = ? ORDER BY rowid",
@@ -553,9 +531,7 @@ class SqliteRunStore(RunStore):
 
     def list_runs(self) -> list[Run]:
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT data FROM runs ORDER BY id"
-            ).fetchall()
+            rows = self._conn.execute("SELECT data FROM runs ORDER BY id").fetchall()
             return [_from_json(row["data"], Run) for row in rows]
 
     def save_task(self, task: Task) -> None:
@@ -572,8 +548,7 @@ class SqliteRunStore(RunStore):
     def list_tasks(self, run_id: str) -> list[Task]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT data FROM tasks WHERE run_id = ? "
-                "ORDER BY created_at, rowid",
+                "SELECT data FROM tasks WHERE run_id = ? ORDER BY created_at, rowid",
                 (run_id,),
             ).fetchall()
             return [_from_json(row["data"], Task) for row in rows]
@@ -641,8 +616,7 @@ class SqliteRunStore(RunStore):
     def outbox_add(self, envelope: MessageEnvelope) -> None:
         with self._transaction():
             self._conn.execute(
-                "INSERT OR IGNORE INTO outbox (message_id, dispatched, data)"
-                " VALUES (?, 0, ?)",
+                "INSERT OR IGNORE INTO outbox (message_id, dispatched, data) VALUES (?, 0, ?)",
                 (envelope.message_id, _to_json(envelope)),
             )
 
@@ -672,9 +646,7 @@ class SqliteRunStore(RunStore):
         with self._lock:
             counts: dict[str, int] = {}
             for table in _TABLES:
-                row = self._conn.execute(
-                    f"SELECT COUNT(*) AS n FROM {table}"
-                ).fetchone()
+                row = self._conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()
                 counts[table] = int(row["n"])
             return counts
 

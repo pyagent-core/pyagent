@@ -276,9 +276,7 @@ bytes; `None` disables it), `max_retries`, and message lifetime.
 from pyagent_swarm.messaging import Mailbox, MessageEnvelope
 
 mailbox = Mailbox("task_1", max_retries=1)
-mailbox.send(
-    MessageEnvelope(message_id="msg_1", task_id="task_1", payload={"text": "hi"})
-)
+mailbox.send(MessageEnvelope(message_id="msg_1", task_id="task_1", payload={"text": "hi"}))
 mailbox.receive()
 mailbox.nack("msg_1")
 mailbox.receive()

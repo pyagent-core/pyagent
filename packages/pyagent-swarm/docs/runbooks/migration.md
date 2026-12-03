@@ -32,7 +32,7 @@ from pyagent_swarm.postgres_store import PostgresRunStore, apply_migrations
 
 store = PostgresRunStore(os.environ["PYAGENT_SWARM_PG_DSN"])
 applied = apply_migrations(store.conn)  # [] when already up to date
-print(store.applied_migrations())      # [1, 2, 3, 4]
+print(store.applied_migrations())  # [1, 2, 3, 4]
 ```
 
 Inspect from `psql`:

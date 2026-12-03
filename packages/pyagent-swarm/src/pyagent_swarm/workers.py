@@ -307,9 +307,7 @@ class RetryPolicy:
     max_delay_seconds: float = 60.0
     jitter_fraction: float = 0.25
 
-    def next_delay_seconds(
-        self, attempt_number: int, rng: random.Random | None = None
-    ) -> float:
+    def next_delay_seconds(self, attempt_number: int, rng: random.Random | None = None) -> float:
         """Backoff delay before retrying after ``attempt_number``.
 
         Attempt 1 fails -> ``base``; each later failure doubles,
@@ -415,9 +413,7 @@ class LeaseManager:
         self._leases.save(lease)
         return lease
 
-    def renew(
-        self, lease: Lease, ttl_seconds: float = 60.0, now: datetime | None = None
-    ) -> Lease:
+    def renew(self, lease: Lease, ttl_seconds: float = 60.0, now: datetime | None = None) -> Lease:
         """Extend ``lease``; only the current holder may renew it.
 
         Raises :class:`FencedError` when the stored lease has a
@@ -428,8 +424,7 @@ class LeaseManager:
         current = self._leases.load(lease.task_id)
         if current is None or current.fencing_token != lease.fencing_token:
             raise FencedError(
-                f"lease for task {lease.task_id} was replaced; "
-                f"token {lease.fencing_token} is stale"
+                f"lease for task {lease.task_id} was replaced; token {lease.fencing_token} is stale"
             )
         if current.worker_id != lease.worker_id:
             raise FencedError(
@@ -508,8 +503,7 @@ class LeaseManager:
             raise FencedError(f"no lease exists for task {task_id}")
         if current.state != "held":
             raise FencedError(
-                f"lease for task {task_id} is {current.state}; "
-                f"token {fencing_token} cannot commit"
+                f"lease for task {task_id} is {current.state}; token {fencing_token} cannot commit"
             )
         if current.fencing_token != fencing_token:
             raise FencedError(
@@ -517,9 +511,7 @@ class LeaseManager:
                 f"current is {current.fencing_token}, got {fencing_token}"
             )
 
-    def commit_attempt(
-        self, attempt: TaskAttempt, outcome: str, fencing_token: int
-    ) -> TaskAttempt:
+    def commit_attempt(self, attempt: TaskAttempt, outcome: str, fencing_token: int) -> TaskAttempt:
         """Commit an attempt outcome, fenced by ``fencing_token``.
 
         On a stale token the attempt is persisted as ``FENCED`` and
@@ -533,9 +525,7 @@ class LeaseManager:
             attempt.state = AttemptState.FENCED
             self._store.save_attempt(attempt)
             raise
-        attempt.state = (
-            AttemptState.SUCCEEDED if outcome == "succeeded" else AttemptState.FAILED
-        )
+        attempt.state = AttemptState.SUCCEEDED if outcome == "succeeded" else AttemptState.FAILED
         attempt.outcome = outcome
         self._store.save_attempt(attempt)
         return attempt
@@ -630,10 +620,7 @@ class LeaseManager:
                 f"{totals['settled_tokens'] + totals['reserved_tokens']} "
                 f"> root {limits.total_tokens}"
             )
-        if (
-            totals["settled_cost_minor"] + totals["reserved_cost_minor"]
-            > limits.total_cost_minor
-        ):
+        if totals["settled_cost_minor"] + totals["reserved_cost_minor"] > limits.total_cost_minor:
             raise BudgetError(
                 f"cost budget exceeded after recovery: "
                 f"{totals['settled_cost_minor'] + totals['reserved_cost_minor']} "

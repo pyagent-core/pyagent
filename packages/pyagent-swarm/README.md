@@ -290,49 +290,62 @@ optional (needed only to load `.yaml` specs — `.json` always works).
 ```python
 from pyagent_swarm import SwarmRuntime
 from pyagent_swarm.contracts import (
-    AgentDefinition, ChildLimits, TaskSpec,
+    AgentDefinition,
+    ChildLimits,
+    TaskSpec,
 )
 from pyagent_swarm.storage import InMemoryRunStore
 
 runtime = SwarmRuntime(store=InMemoryRunStore())
 
 coordinator = AgentDefinition.create(
-    namespace="swarm", name="coordinator", version="1.0.0",
-    backend="native", instructions="Coordinate research.",
-    tools=["search", "fetch"], protocols=("research-report/v1",),
+    namespace="swarm",
+    name="coordinator",
+    version="1.0.0",
+    backend="native",
+    instructions="Coordinate research.",
+    tools=["search", "fetch"],
+    protocols=("research-report/v1",),
 )
 researcher = AgentDefinition.create(
-    namespace="swarm", name="researcher", version="1.0.0",
-    backend="native", instructions="Research a question.",
-    tools=["search", "fetch"], protocols=("research-report/v1",),
+    namespace="swarm",
+    name="researcher",
+    version="1.0.0",
+    backend="native",
+    instructions="Research a question.",
+    tools=["search", "fetch"],
+    protocols=("research-report/v1",),
 )
+
 
 def researcher_handler(context, task):
     if task.depth < 2:
         session = runtime.session_for(task)
         handle = session.spawn(
             researcher,
-            TaskSpec(input={"question": context.task_input["question"]},
-                     protocol="research-report/v1"),
+            TaskSpec(
+                input={"question": context.task_input["question"]}, protocol="research-report/v1"
+            ),
             limits=ChildLimits(max_tokens=5000),
         )
         child = session.wait([handle], mode="all")[0]
-        return {"summary": f"Researched: {child.summary}",
-                "sources": ["https://example.org/source-1"]}
-    return {"summary": "Leaf research.",
-            "sources": ["https://example.org/source-1"]}
+        return {
+            "summary": f"Researched: {child.summary}",
+            "sources": ["https://example.org/source-1"],
+        }
+    return {"summary": "Leaf research.", "sources": ["https://example.org/source-1"]}
+
 
 def coordinator_handler(context, task):
     session = runtime.session_for(task)
     handle = session.spawn(
         researcher,
-        TaskSpec(input={"question": context.task_input["question"]},
-                 protocol="research-report/v1"),
+        TaskSpec(input={"question": context.task_input["question"]}, protocol="research-report/v1"),
         limits=ChildLimits(max_tokens=20000),
     )
     child = session.wait([handle], mode="all")[0]
-    return {"summary": f"Coordinated: {child.summary}",
-            "sources": ["https://example.org/source-1"]}
+    return {"summary": f"Coordinated: {child.summary}", "sources": ["https://example.org/source-1"]}
+
 
 runtime.register_definition(coordinator, handler=coordinator_handler)
 runtime.register_definition(researcher, handler=researcher_handler)

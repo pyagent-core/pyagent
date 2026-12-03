@@ -77,8 +77,7 @@ class ProtocolProfile:
                 "id": id,
                 "version": version,
                 "transitions": {
-                    state: list(next_states)
-                    for state, next_states in sorted(transitions.items())
+                    state: list(next_states) for state, next_states in sorted(transitions.items())
                 },
                 "required_evidence": list(required_evidence),
             }
@@ -110,15 +109,11 @@ class ProtocolProfile:
             digest=cls.compute_digest(id, version, transitions, evidence),
             input_schema=dict(input_schema) if input_schema is not None else {},
             output_schema=dict(output_schema) if output_schema is not None else {},
-            message_schemas=(
-                dict(message_schemas) if message_schemas is not None else {}
-            ),
+            message_schemas=(dict(message_schemas) if message_schemas is not None else {}),
             message_kinds=tuple(message_kinds),
             transitions=transitions,
             roles=tuple(roles),
-            tool_permissions=(
-                dict(tool_permissions) if tool_permissions is not None else {}
-            ),
+            tool_permissions=(dict(tool_permissions) if tool_permissions is not None else {}),
             required_evidence=evidence,
             timeouts=dict(timeouts) if timeouts is not None else {},
             retries=retries,
@@ -135,9 +130,7 @@ class ProtocolProfile:
 
 TASK_LIFECYCLE: dict[TaskState, frozenset[TaskState]] = {
     TaskState.PENDING: frozenset({TaskState.ADMITTED, TaskState.CANCELLED}),
-    TaskState.ADMITTED: frozenset(
-        {TaskState.RUNNING, TaskState.CANCELLED, TaskState.TIMED_OUT}
-    ),
+    TaskState.ADMITTED: frozenset({TaskState.RUNNING, TaskState.CANCELLED, TaskState.TIMED_OUT}),
     TaskState.RUNNING: frozenset(
         {
             TaskState.WAITING,
@@ -161,9 +154,7 @@ TASK_LIFECYCLE: dict[TaskState, frozenset[TaskState]] = {
     TaskState.FAILED: frozenset(),
     TaskState.CANCELLED: frozenset(),
     TaskState.TIMED_OUT: frozenset(),
-    TaskState.IN_DOUBT: frozenset(
-        {TaskState.SUCCEEDED, TaskState.FAILED, TaskState.CANCELLED}
-    ),
+    TaskState.IN_DOUBT: frozenset({TaskState.SUCCEEDED, TaskState.FAILED, TaskState.CANCELLED}),
 }
 
 _TERMINAL_STATES = frozenset(
@@ -209,13 +200,9 @@ class TaskLifecycle:
             )
         if new_state not in TASK_LIFECYCLE[task.state]:
             raise ProtocolError(
-                f"illegal transition for task {task.id}: "
-                f"{task.state.value} -> {new_state.value}"
+                f"illegal transition for task {task.id}: {task.state.value} -> {new_state.value}"
             )
-        if (
-            current_fencing_token is not None
-            and fencing_token != current_fencing_token
-        ):
+        if current_fencing_token is not None and fencing_token != current_fencing_token:
             raise ProtocolError(
                 f"stale fencing token for task {task.id}: "
                 f"attempt is fenced and must not mutate task state"
@@ -225,9 +212,7 @@ class TaskLifecycle:
                 f"version mismatch for task {task.id}: expected "
                 f"{expected_version}, current {task.state_version}"
             )
-        return replace(
-            task, state=new_state, state_version=task.state_version + 1
-        )
+        return replace(task, state=new_state, state_version=task.state_version + 1)
 
 
 def validate_result(protocol: ProtocolProfile, output: dict[str, Any]) -> list[str]:
@@ -316,13 +301,9 @@ def validate_schema(schema: dict[str, Any], value: object, path: str = "$") -> l
             if expected_type == "integer" and (
                 isinstance(value, bool) or not isinstance(value, int)
             ):
-                errors.append(
-                    f"{path}: expected integer, got {_type_name(value)}"
-                )
+                errors.append(f"{path}: expected integer, got {_type_name(value)}")
             elif expected_type != "integer" and not isinstance(value, wanted):
-                errors.append(
-                    f"{path}: expected {expected_type}, got {_type_name(value)}"
-                )
+                errors.append(f"{path}: expected {expected_type}, got {_type_name(value)}")
         if errors:
             return errors
     enum = schema.get("enum")
@@ -331,44 +312,28 @@ def validate_schema(schema: dict[str, Any], value: object, path: str = "$") -> l
     if isinstance(value, str):
         min_length = schema.get("minLength")
         if isinstance(min_length, int) and len(value) < min_length:
-            errors.append(
-                f"{path}: string length {len(value)} is less than "
-                f"minLength {min_length}"
-            )
+            errors.append(f"{path}: string length {len(value)} is less than minLength {min_length}")
         max_length = schema.get("maxLength")
         if isinstance(max_length, int) and len(value) > max_length:
-            errors.append(
-                f"{path}: string length {len(value)} exceeds "
-                f"maxLength {max_length}"
-            )
+            errors.append(f"{path}: string length {len(value)} exceeds maxLength {max_length}")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         minimum = schema.get("minimum")
         if isinstance(minimum, (int, float)) and value < minimum:
             errors.append(f"{path}: value {value} is less than minimum {minimum}")
         maximum = schema.get("maximum")
         if isinstance(maximum, (int, float)) and value > maximum:
-            errors.append(
-                f"{path}: value {value} exceeds maximum {maximum}"
-            )
+            errors.append(f"{path}: value {value} exceeds maximum {maximum}")
     if isinstance(value, list):
         min_items = schema.get("minItems")
         if isinstance(min_items, int) and len(value) < min_items:
-            errors.append(
-                f"{path}: array has {len(value)} items, fewer than "
-                f"minItems {min_items}"
-            )
+            errors.append(f"{path}: array has {len(value)} items, fewer than minItems {min_items}")
         max_items = schema.get("maxItems")
         if isinstance(max_items, int) and len(value) > max_items:
-            errors.append(
-                f"{path}: array has {len(value)} items, more than "
-                f"maxItems {max_items}"
-            )
+            errors.append(f"{path}: array has {len(value)} items, more than maxItems {max_items}")
         item_schema = schema.get("items")
         if isinstance(item_schema, dict):
             for index, item in enumerate(value):
-                errors.extend(
-                    validate_schema(item_schema, item, f"{path}[{index}]")
-                )
+                errors.extend(validate_schema(item_schema, item, f"{path}[{index}]"))
     if isinstance(value, dict):
         required = schema.get("required")
         if isinstance(required, list):
@@ -379,15 +344,11 @@ def validate_schema(schema: dict[str, Any], value: object, path: str = "$") -> l
         if isinstance(properties, dict):
             for key, subschema in properties.items():
                 if key in value and isinstance(subschema, dict):
-                    errors.extend(
-                        validate_schema(subschema, value[key], f"{path}.{key}")
-                    )
+                    errors.extend(validate_schema(subschema, value[key], f"{path}.{key}"))
     return errors
 
 
-def validate_message(
-    profile: ProtocolProfile, kind: str, payload: dict[str, Any]
-) -> list[str]:
+def validate_message(profile: ProtocolProfile, kind: str, payload: dict[str, Any]) -> list[str]:
     """Validate one protocol message's payload.
 
     An unknown message kind is an error; a kind with a declared
@@ -435,9 +396,7 @@ class TransitionValidatorRegistry:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._validators: dict[
-            tuple[str, str, str], list[TransitionValidator]
-        ] = {}
+        self._validators: dict[tuple[str, str, str], list[TransitionValidator]] = {}
 
     def register(
         self,
@@ -491,9 +450,7 @@ class TransitionValidatorRegistry:
             return sorted(self._validators)
 
 
-def check_completion_gate(
-    profile: ProtocolProfile, evidence: dict[str, Any]
-) -> list[str]:
+def check_completion_gate(profile: ProtocolProfile, evidence: dict[str, Any]) -> list[str]:
     """Check a profile's required evidence for a completion transition.
 
     Returns one error per missing or empty required evidence key:
@@ -508,18 +465,11 @@ def check_completion_gate(
             continue
         value = evidence[key]
         if isinstance(value, str) and not value.strip():
-            errors.append(
-                f"completion gate: required evidence {key!r} must be a "
-                "non-empty string"
-            )
+            errors.append(f"completion gate: required evidence {key!r} must be a non-empty string")
         elif isinstance(value, (list, dict)) and len(value) == 0:
-            errors.append(
-                f"completion gate: required evidence {key!r} must not be empty"
-            )
+            errors.append(f"completion gate: required evidence {key!r} must not be empty")
         elif value is None:
-            errors.append(
-                f"completion gate: required evidence {key!r} must not be null"
-            )
+            errors.append(f"completion gate: required evidence {key!r} must not be null")
     return errors
 
 

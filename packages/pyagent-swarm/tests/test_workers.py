@@ -81,7 +81,9 @@ def test_old_attempt_cannot_commit_after_lease_replacement() -> None:
     store.save_task(_task())
     lease1 = manager.acquire("task_1", "worker_a", ttl_seconds=60)
     attempt = TaskAttempt(
-        id="attempt_1", task_id="task_1", attempt_number=1,
+        id="attempt_1",
+        task_id="task_1",
+        attempt_number=1,
         lease_token=lease1.lease_token,
         fencing_token=str(lease1.fencing_token),
         state=AttemptState.RUNNING,
@@ -98,7 +100,9 @@ def test_old_attempt_cannot_commit_after_lease_replacement() -> None:
     assert store.get_attempts("task_1")[0].state == AttemptState.FENCED
     # The new worker's commit succeeds.
     attempt2 = TaskAttempt(
-        id="attempt_2", task_id="task_1", attempt_number=2,
+        id="attempt_2",
+        task_id="task_1",
+        attempt_number=2,
         lease_token=lease2.lease_token,
         fencing_token=str(lease2.fencing_token),
         state=AttemptState.RUNNING,
@@ -131,7 +135,9 @@ def test_expire_stale_marks_attempts_fenced() -> None:
     lease = manager.acquire("task_1", "worker_a", ttl_seconds=10)
     store.save_attempt(
         TaskAttempt(
-            id="attempt_1", task_id="task_1", attempt_number=1,
+            id="attempt_1",
+            task_id="task_1",
+            attempt_number=1,
             lease_token=lease.lease_token,
             fencing_token=str(lease.fencing_token),
             state=AttemptState.RUNNING,
@@ -168,7 +174,10 @@ def test_crash_injection_loses_no_committed_tasks(tmp_path) -> None:
         assert after["tasks"] == before["tasks"] == 4
         assert reopened.get_task("task_3") is not None
         assert [t.id for t in reopened.list_tasks("run_1")] == [
-            "task_0", "task_1", "task_2", "task_3",
+            "task_0",
+            "task_1",
+            "task_2",
+            "task_3",
         ]
     finally:
         reopened.close()
@@ -211,8 +220,10 @@ def test_recovery_marks_unknown_task_in_doubt() -> None:
 
 def test_retry_backoff_is_exponential_with_jitter_and_capped() -> None:
     policy = RetryPolicy(
-        max_attempts=4, base_delay_seconds=1.0,
-        max_delay_seconds=5.0, jitter_fraction=0.25,
+        max_attempts=4,
+        base_delay_seconds=1.0,
+        max_delay_seconds=5.0,
+        jitter_fraction=0.25,
     )
     rng = random.Random(42)
     delays = [policy.next_delay_seconds(n, rng=rng) for n in (1, 2, 3, 4)]
@@ -232,15 +243,19 @@ def test_retry_refused_at_max_attempts_and_over_budget() -> None:
     assert policy.should_retry(3) is False
     assert (
         policy.should_retry(
-            1, run_limits=limits,
-            settled_plus_reserved_tokens=950, retry_tokens=100,
+            1,
+            run_limits=limits,
+            settled_plus_reserved_tokens=950,
+            retry_tokens=100,
         )
         is False
     )
     assert (
         policy.should_retry(
-            1, run_limits=limits,
-            settled_plus_reserved_tokens=900, retry_tokens=100,
+            1,
+            run_limits=limits,
+            settled_plus_reserved_tokens=900,
+            retry_tokens=100,
         )
         is True
     )
@@ -356,9 +371,7 @@ def test_retention_job_deletes_expired_tasks_and_preserves_receipts() -> None:
     old.created_at = utcnow() - timedelta(days=100)
     store.save_task(old)
     store.save_task(_task("task_new"))
-    store.save_receipt(
-        UsageReceipt(id="receipt_old", task_id="task_old", input_tokens=5)
-    )
+    store.save_receipt(UsageReceipt(id="receipt_old", task_id="task_old", input_tokens=5))
     job = RetentionJob(store, RetentionPolicy(tasks_days=90))
     dry = job.run(dry_run=True)
     assert dry.deleted["tasks"] == 1
@@ -380,7 +393,9 @@ def test_retention_job_keeps_in_doubt_effects() -> None:
     store.save_task(old)
     store.save_effect(
         EffectIntent(
-            id="effect_1", operation_id="op_1", task_id="task_old",
+            id="effect_1",
+            operation_id="op_1",
+            task_id="task_old",
             status=EffectStatus.IN_DOUBT,
         )
     )

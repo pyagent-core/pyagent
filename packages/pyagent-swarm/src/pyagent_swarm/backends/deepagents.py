@@ -178,8 +178,8 @@ _URL_RE = re.compile(r"https?://[^\s)\"'<>]+")
 #: mutated in place, so counters the tool updates are visible to the
 #: executing thread. One entry per thread context — concurrent
 #: executions on different runtime worker threads never share state.
-_CURRENT_EXECUTION: contextvars.ContextVar[dict[str, Any] | None] = (
-    contextvars.ContextVar("pyagent_swarm_deepagents_current", default=None)
+_CURRENT_EXECUTION: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "pyagent_swarm_deepagents_current", default=None
 )
 
 
@@ -473,8 +473,7 @@ class DeepAgentsBackend:
             )
         if max_model_calls < 1 or max_tool_calls < 0 or max_child_tokens < 1:
             raise SwarmError(
-                "max_model_calls and max_child_tokens must be >= 1 and "
-                "max_tool_calls >= 0"
+                "max_model_calls and max_child_tokens must be >= 1 and max_tool_calls >= 0"
             )
         self._model = model
         self.delegate = delegate
@@ -506,11 +505,7 @@ class DeepAgentsBackend:
         """
         from deepagents.middleware.filesystem import FilesystemPermission
 
-        return [
-            FilesystemPermission(
-                mode="deny", operations=["write"], paths=["/**"]
-            )
-        ]
+        return [FilesystemPermission(mode="deny", operations=["write"], paths=["/**"])]
 
     def _register_governance_profile(self) -> None:
         """Register the harness profile that disables default delegation.
@@ -543,9 +538,7 @@ class DeepAgentsBackend:
         register_harness_profile(
             key,
             HarnessProfile(
-                general_purpose_subagent=GeneralPurposeSubagentProfile(
-                    enabled=False
-                ),
+                general_purpose_subagent=GeneralPurposeSubagentProfile(enabled=False),
                 excluded_tools=frozenset(_EXCLUDED_TOOLS),
             ),
         )
@@ -562,7 +555,7 @@ class DeepAgentsBackend:
                 "The child is admitted through Swarm admission, "
                 "permissions, and budget controls before it runs. "
                 "Returns the child's result as JSON "
-                "({\"summary\": ..., \"sources\": [...]})."
+                '({"summary": ..., "sources": [...]}).'
             ),
         )
 
@@ -768,9 +761,7 @@ class DeepAgentsBackend:
                     backend_id=self.name,
                 )
             if record.status == "running":
-                raise SwarmError(
-                    f"attempt {attempt.id} is already executing in this backend"
-                )
+                raise SwarmError(f"attempt {attempt.id} is already executing in this backend")
             # Interrupted run: resume from the checkpoint.
             is_resume = True
             with self._records_lock:
@@ -827,9 +818,7 @@ class DeepAgentsBackend:
         """Build (once per definition) the governed deep agent."""
         from deepagents import create_deep_agent
 
-        definition_id = (
-            f"{definition.namespace}/{definition.name}@{definition.version}"
-        )
+        definition_id = f"{definition.namespace}/{definition.name}@{definition.version}"
         agent = self._agents.get(definition_id)
         if agent is not None:
             return agent
@@ -880,14 +869,10 @@ class DeepAgentsBackend:
         stream = None
         try:
             if not cancelled:
-                stream = agent.stream(
-                    graph_input, config=config, stream_mode="values"
-                )
+                stream = agent.stream(graph_input, config=config, stream_mode="values")
                 for state in stream:
                     messages = list(state.get("messages", []) or [])
-                    model_calls = sum(
-                        1 for m in messages if _is_ai_message(m)
-                    )
+                    model_calls = sum(1 for m in messages if _is_ai_message(m))
                     tool_calls = max(
                         tool_calls,
                         sum(1 for m in messages if _is_tool_message(m)),
@@ -958,9 +943,7 @@ class DeepAgentsBackend:
             error = None
             status = "completed"
             summary = self._final_text(messages)
-            sources = _dedupe_preserve_order(
-                [*child_sources, *_urls_in_text(summary)]
-            )
+            sources = _dedupe_preserve_order([*child_sources, *_urls_in_text(summary)])
         with self._records_lock:
             record.status = status
             record.usage = dict(usage)
@@ -1002,9 +985,7 @@ class DeepAgentsBackend:
             backend_id=self.name,
         )
 
-    def _initial_message(
-        self, task_input: dict[str, Any], context: ChildContext
-    ) -> Any:
+    def _initial_message(self, task_input: dict[str, Any], context: ChildContext) -> Any:
         """The human message that starts the agent run."""
         from langchain_core.messages import HumanMessage
 
@@ -1101,9 +1082,7 @@ class DeepAgentsBackend:
 
     # -- helpers ---------------------------------------------------------
 
-    def _emit(
-        self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]
-    ) -> None:
+    def _emit(self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]) -> None:
         """Emit a typed event; never fail execution for telemetry."""
         if self.on_event is None:
             return

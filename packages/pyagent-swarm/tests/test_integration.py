@@ -122,9 +122,7 @@ def test_registry_hook_blocks_unregistered_spawn_then_allows_registered():
         allowed_namespaces=frozenset({"swarm"}),
         lease_seconds=300,
     )
-    runtime = SwarmRuntime(
-        store=InMemoryRunStore(), registry=registry, tenant="default"
-    )
+    runtime = SwarmRuntime(store=InMemoryRunStore(), registry=registry, tenant="default")
 
     def coordinator_handler(context, task):
         session = runtime.session_for(task)
@@ -261,14 +259,10 @@ def test_from_spec_deepagents_backend_wired_with_fake_model():
             return self
 
     model = BindableFakeChatModel(
-        responses=[
-            AIMessage(content="Fake research complete: delegation is governed.")
-        ]
+        responses=[AIMessage(content="Fake research complete: delegation is governed.")]
     )
     plan = compile_spec(default_recursive_research_spec())
-    runtime = SwarmRuntime.from_spec(
-        plan, store=InMemoryRunStore(), model=model
-    )
+    runtime = SwarmRuntime.from_spec(plan, store=InMemoryRunStore(), model=model)
     assert isinstance(runtime.backend, DeepAgentsBackend)
     result = runtime.run("recursive-research", {"question": "What is 2+2?"})
     assert result.status == TaskState.SUCCEEDED
@@ -312,27 +306,21 @@ def test_cli_run_with_postgres_store(tmp_path: Path):
     except Exception as exc:
         pytest.skip(f"no live PostgreSQL server: {exc}")
     spec_path = tmp_path / "research.swarm.json"
-    spec_path.write_text(
-        json.dumps(default_recursive_research_spec()), encoding="utf-8"
-    )
+    spec_path.write_text(json.dumps(default_recursive_research_spec()), encoding="utf-8")
     assert main(["run", str(spec_path), "--store", dsn]) == 0
 
 
 def test_cli_run_end_to_end_in_memory(tmp_path: Path):
     """CLI ``run`` executes the shipped workflow end to end."""
     spec_path = tmp_path / "research.swarm.json"
-    spec_path.write_text(
-        json.dumps(default_recursive_research_spec()), encoding="utf-8"
-    )
+    spec_path.write_text(json.dumps(default_recursive_research_spec()), encoding="utf-8")
     assert main(["run", str(spec_path)]) == 0
 
 
 def test_cli_run_with_sqlite_store(tmp_path: Path):
     """CLI ``run --store <sqlite path>`` executes against SQLite."""
     spec_path = tmp_path / "research.swarm.json"
-    spec_path.write_text(
-        json.dumps(default_recursive_research_spec()), encoding="utf-8"
-    )
+    spec_path.write_text(json.dumps(default_recursive_research_spec()), encoding="utf-8")
     store_path = tmp_path / "runs.db"
     assert main(["run", str(spec_path), "--store", str(store_path)]) == 0
     assert store_path.exists()

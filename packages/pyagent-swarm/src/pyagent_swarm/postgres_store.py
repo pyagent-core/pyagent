@@ -207,9 +207,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "001_initial", _MIGRATION_001_UP, _MIGRATION_001_DOWN),
     Migration(2, "002_reservations", _MIGRATION_002_UP, _MIGRATION_002_DOWN),
     Migration(3, "003_leases", _MIGRATION_003_UP, _MIGRATION_003_DOWN),
-    Migration(
-        4, "004_cancellations", _MIGRATION_004_UP, _MIGRATION_004_DOWN
-    ),
+    Migration(4, "004_cancellations", _MIGRATION_004_UP, _MIGRATION_004_DOWN),
 )
 
 _TABLES = (
@@ -380,9 +378,7 @@ class PostgresRunStore:
 
     # -- internals ---------------------------------------------------------
 
-    def _put(
-        self, table: str, columns: tuple[str, ...], values: tuple[Any, ...]
-    ) -> None:
+    def _put(self, table: str, columns: tuple[str, ...], values: tuple[Any, ...]) -> None:
         placeholders = ", ".join("%s" for _ in columns)
         names = ", ".join(columns)
         assignments = ", ".join(f"{col} = EXCLUDED.{col}" for col in columns[1:])
@@ -395,9 +391,7 @@ class PostgresRunStore:
 
     def _get_one(self, table: str, pk_column: str, pk: str) -> str | None:
         with self._lock, self._conn.cursor() as cur:
-            cur.execute(
-                f"SELECT data FROM {table} WHERE {pk_column} = %s", (pk,)
-            )
+            cur.execute(f"SELECT data FROM {table} WHERE {pk_column} = %s", (pk,))
             row = cur.fetchone()
             self._conn.commit()
             if row is None:
@@ -408,8 +402,7 @@ class PostgresRunStore:
     def _list_by_task(self, table: str, task_id: str, cls: type) -> list[Any]:
         with self._lock, self._conn.cursor() as cur:
             cur.execute(
-                f"SELECT data FROM {table} WHERE task_id = %s "
-                "ORDER BY ctid",
+                f"SELECT data FROM {table} WHERE task_id = %s ORDER BY ctid",
                 (task_id,),
             )
             rows = cur.fetchall()
@@ -457,8 +450,7 @@ class PostgresRunStore:
     def list_tasks(self, run_id: str) -> list[Task]:
         with self._lock, self._conn.cursor() as cur:
             cur.execute(
-                "SELECT data FROM tasks WHERE run_id = %s "
-                "ORDER BY created_at, ctid",
+                "SELECT data FROM tasks WHERE run_id = %s ORDER BY created_at, ctid",
                 (run_id,),
             )
             rows = cur.fetchall()
@@ -511,11 +503,7 @@ class PostgresRunStore:
             )
             row = cur.fetchone()
             self._conn.commit()
-            return (
-                _from_json(self._as_text(row[0]), EffectIntent)
-                if row is not None
-                else None
-            )
+            return _from_json(self._as_text(row[0]), EffectIntent) if row is not None else None
 
     # -- messages / checkpoints / outbox -----------------------------------
 
@@ -556,15 +544,10 @@ class PostgresRunStore:
 
     def outbox_pending(self) -> list[MessageEnvelope]:
         with self._lock, self._conn.cursor() as cur:
-            cur.execute(
-                "SELECT data FROM outbox WHERE dispatched = FALSE ORDER BY ctid"
-            )
+            cur.execute("SELECT data FROM outbox WHERE dispatched = FALSE ORDER BY ctid")
             rows = cur.fetchall()
             self._conn.commit()
-            return [
-                _from_json(self._as_text(row[0]), MessageEnvelope)
-                for row in rows
-            ]
+            return [_from_json(self._as_text(row[0]), MessageEnvelope) for row in rows]
 
     def outbox_mark_dispatched(self, message_id: str) -> None:
         with self._lock, self.transaction() as cur:

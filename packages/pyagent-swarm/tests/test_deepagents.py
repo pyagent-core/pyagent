@@ -81,9 +81,7 @@ def _attempt(attempt_id: str = "attempt-1") -> TaskAttempt:
 
 
 def _task(task_id: str = "task-1") -> Task:
-    return Task(
-        id=task_id, run_id="run-1", definition="swarm/researcher@1.0.0"
-    )
+    return Task(id=task_id, run_id="run-1", definition="swarm/researcher@1.0.0")
 
 
 def _context(task_id: str = "task-1") -> ChildContext:
@@ -152,9 +150,7 @@ def test_check_reports_installed_pinned_version() -> None:
 def test_wrong_version_refuses_with_stable_diagnostic(monkeypatch) -> None:
     import pyagent_swarm.backends.deepagents as module
 
-    monkeypatch.setattr(
-        module, "_load_sdk_version", lambda: "0.7.43"
-    )
+    monkeypatch.setattr(module, "_load_sdk_version", lambda: "0.7.43")
     assert DeepAgentsBackend.check()["diagnostic"] == SPAWN_CONTROL_UNSUPPORTED
     assert DeepAgentsBackend.check()["version"] == "0.7.43"
     with pytest.raises(UnsupportedCapabilityError) as excinfo:
@@ -211,9 +207,7 @@ def test_init_with_async_subagents_refused() -> None:
 
 def test_init_with_invalid_caps_raises() -> None:
     with pytest.raises(SwarmError):
-        DeepAgentsBackend(
-            BindableFakeChatModel(responses=[]), max_model_calls=0
-        )
+        DeepAgentsBackend(BindableFakeChatModel(responses=[]), max_model_calls=0)
 
 
 def test_spike_notes_cover_five_cases() -> None:
@@ -237,16 +231,11 @@ def test_execute_returns_summary_sources_usage_checkpoint() -> None:
 
     model = BindableFakeChatModel(
         responses=[
-            _final(
-                "Recursion is self-reference. "
-                "See https://example.org/recursion for detail."
-            )
+            _final("Recursion is self-reference. See https://example.org/recursion for detail.")
         ]
     )
     backend = DeepAgentsBackend(model, on_event=on_event)
-    result = backend.execute(
-        _attempt(), _definition(), _task(), _context()
-    )
+    result = backend.execute(_attempt(), _definition(), _task(), _context())
     assert isinstance(result, BackendResult)
     assert result.backend_id == "deepagents"
     assert result.checkpoint_ref == "deepagents-thread:attempt-1"
@@ -360,9 +349,7 @@ def test_delegate_request_capped_to_max_child_tokens() -> None:
             _final("done https://example.org/x"),
         ]
     )
-    backend = DeepAgentsBackend(
-        model, delegate=delegate, max_child_tokens=5000
-    )
+    backend = DeepAgentsBackend(model, delegate=delegate, max_child_tokens=5000)
     backend.execute(_attempt(), _definition(), _task(), _context())
     assert seen == [{"max_tokens": 5000}]
 
@@ -605,9 +592,7 @@ def test_repeat_execute_does_not_rerun_or_recharge() -> None:
 
 
 def test_reconcile_returns_recorded_outcome_without_rerun() -> None:
-    model = BindableFakeChatModel(
-        responses=[_final("done https://example.org/x")]
-    )
+    model = BindableFakeChatModel(responses=[_final("done https://example.org/x")])
     backend = DeepAgentsBackend(model)
     assert backend.reconcile("attempt-1") is None
     attempt = _attempt()
@@ -667,9 +652,7 @@ def test_cancellation_before_start_reports_cancelled_without_model_call() -> Non
         events.append(event_type)
 
     model = BindableFakeChatModel(responses=[_final("should not run")])
-    backend = DeepAgentsBackend(
-        model, on_event=on_event, is_cancelled=lambda task_id: True
-    )
+    backend = DeepAgentsBackend(model, on_event=on_event, is_cancelled=lambda task_id: True)
     result = backend.execute(_attempt(), _definition(), _task(), _context())
     assert result.output.get("error") == "cancelled"
     assert model.i == 0
@@ -702,9 +685,7 @@ def test_cancellation_mid_run_then_resume_from_checkpoint() -> None:
             _final("resumed and done https://example.org/x"),
         ]
     )
-    backend = DeepAgentsBackend(
-        model, delegate=delegate, is_cancelled=is_cancelled
-    )
+    backend = DeepAgentsBackend(model, delegate=delegate, is_cancelled=is_cancelled)
     attempt = _attempt()
     first = backend.execute(attempt, _definition(), _task(), _context())
     assert first.output.get("error") == "cancelled"
@@ -784,25 +765,19 @@ def test_non_deepagents_definition_forwards_to_native() -> None:
         BindableFakeChatModel(responses=[_final("unused")]),
         native_backend=native,
     )
-    result = backend.execute(
-        _attempt(), _definition("leaf", backend="native"), _task(), _context()
-    )
+    result = backend.execute(_attempt(), _definition("leaf", backend="native"), _task(), _context())
     assert result.backend_id == "native"
     assert result.output["summary"] == "native leaf"
     assert backend.execution_record("attempt-1") is None
 
 
 def test_register_handler_forwards_to_native_backend() -> None:
-    backend = DeepAgentsBackend(
-        BindableFakeChatModel(responses=[_final("unused")])
-    )
+    backend = DeepAgentsBackend(BindableFakeChatModel(responses=[_final("unused")]))
     backend.register_handler(
         "swarm/leaf@1.0.0",
         lambda c, t: {"summary": "registered", "sources": []},
     )
-    result = backend.execute(
-        _attempt(), _definition("leaf", backend="native"), _task(), _context()
-    )
+    result = backend.execute(_attempt(), _definition("leaf", backend="native"), _task(), _context())
     assert result.output["summary"] == "registered"
 
 
@@ -902,9 +877,7 @@ def _interop_runtime(*, total_tokens: int, max_depth: int = 3):
 
 def test_native_to_deepagents_to_native_recursion_obeys_budgets() -> None:
     runtime, _deep_backend, events = _interop_runtime(total_tokens=100000)
-    result = runtime.run(
-        "interop", {"question": "Compare approaches to recursive delegation."}
-    )
+    result = runtime.run("interop", {"question": "Compare approaches to recursive delegation."})
     assert result.status == TaskState.SUCCEEDED
     assert "Coordinated research" in result.summary
     assert "Deep research complete" in result.summary
@@ -924,13 +897,9 @@ def test_native_to_deepagents_to_native_recursion_obeys_budgets() -> None:
     ledger.check_invariant()
     assert ledger.total_tokens() <= 100000
     # The Deep Agents backend emitted typed events for the researcher task.
-    deep_events = [
-        e for e in events if e[0].startswith("swarm.backend.deepagents.")
-    ]
+    deep_events = [e for e in events if e[0].startswith("swarm.backend.deepagents.")]
     assert deep_events
-    assert any(
-        e[0] == "swarm.backend.deepagents.delegated" for e in deep_events
-    )
+    assert any(e[0] == "swarm.backend.deepagents.delegated" for e in deep_events)
     # The researcher attempt row carries the backend mapping.
     attempts = runtime.store.get_attempts(researcher_node["task"].id)
     assert attempts
@@ -942,9 +911,7 @@ def test_native_to_deepagents_to_native_recursion_obeys_budgets() -> None:
 def test_child_spawned_through_deepagents_cannot_exceed_admission() -> None:
     """A leaf that would exceed the run budget is refused, not spawned."""
     runtime, _deep_backend, _events = _interop_runtime(total_tokens=60)
-    result = runtime.run(
-        "interop", {"question": "Compare approaches to recursive delegation."}
-    )
+    result = runtime.run("interop", {"question": "Compare approaches to recursive delegation."})
     # The coordinator (capped to the 60-token run budget) and the
     # researcher fit one at a time; the leaf's second 60-token
     # reservation does not fit, so admission refuses it and no leaf
@@ -961,9 +928,7 @@ def test_child_spawned_through_deepagents_cannot_exceed_admission() -> None:
 
 def test_nested_delegation_depth_is_enforced_through_deepagents() -> None:
     """A deep-agents child that spawns past max_depth is refused."""
-    runtime, deep_backend, _events = _interop_runtime(
-        total_tokens=100000, max_depth=2
-    )
+    runtime, deep_backend, _events = _interop_runtime(total_tokens=100000, max_depth=2)
     leaf = runtime.definitions["swarm/leaf@1.0.0"]
 
     def deep_leaf_handler(context, task):
@@ -987,9 +952,7 @@ def test_nested_delegation_depth_is_enforced_through_deepagents() -> None:
             }
 
     deep_backend.register_handler("swarm/leaf@1.0.0", deep_leaf_handler)
-    result = runtime.run(
-        "interop", {"question": "Compare approaches to recursive delegation."}
-    )
+    result = runtime.run("interop", {"question": "Compare approaches to recursive delegation."})
     assert result.status == TaskState.SUCCEEDED
     run_id = runtime.get_task(result.task_id).run_id
     tasks = runtime.store.list_tasks(run_id)

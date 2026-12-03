@@ -83,8 +83,7 @@ def test_doc_python_blocks_execute(path: Path):
         cmd, cwd=PACKAGE_ROOT, env=env, capture_output=True, text=True, timeout=180
     )
     assert completed.returncode == 0, (
-        f"{path.relative_to(DOCS_DIR)}:\n"
-        f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+        f"{path.relative_to(DOCS_DIR)}:\nstdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
     )
 
 
@@ -199,9 +198,7 @@ def test_cli_reference_commands_execute(tmp_path: Path, capsys):
         argv = shlex.split(command)
         assert argv[0] == "pyagent-swarm"
         argv = argv[1:]
-        substituted = [
-            fixtures.get(token, token) for token in argv
-        ]
+        substituted = [fixtures.get(token, token) for token in argv]
         rc = cli_main(substituted)
         if not substituted:
             assert rc == 2, f"`pyagent-swarm` should exit 2, got {rc}"
@@ -217,7 +214,8 @@ def test_cli_reference_commands_execute(tmp_path: Path, capsys):
         assert child is not None
         assert child.state == TaskState.CANCELLED
         remaining = [
-            t for t in store.list_tasks(fixtures["<run-id>"])
+            t
+            for t in store.list_tasks(fixtures["<run-id>"])
             if t.id in task_ids and t.state != TaskState.CANCELLED
         ]
         assert len(remaining) == 3  # root, researcher, grandchild still succeeded

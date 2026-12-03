@@ -117,9 +117,7 @@ class CountingDriver:
         self.input_tokens = 0
         self.output_tokens = 0
 
-    def step(
-        self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]
-    ) -> Any:
+    def step(self, state: dict[str, Any], tools: list[str], limits: dict[str, Any]) -> Any:
         turn = self._driver.step(state, tools, limits)
         with self._lock:
             self.steps += 1
@@ -163,9 +161,7 @@ def _researcher_handler(
 
     def handler(context: ChildContext, task: Task) -> dict[str, Any]:
         question = str((context.task_input or {}).get("question", ""))
-        note = _model_step(
-            driver, "Research the question and cite sources.", question, CORPUS
-        )
+        note = _model_step(driver, "Research the question and cite sources.", question, CORPUS)
         if task.depth < 2:
             session = runtime.session_for(task)
             handle = session.spawn(
@@ -211,15 +207,12 @@ def _build_runtime(
         "researcher", "Research a question, delegating one level deeper if useful."
     )
     if configuration == "single-agent":
+
         def coordinator_handler(context: ChildContext, task: Task) -> dict[str, Any]:
             question = str((context.task_input or {}).get("question", ""))
             draft = _model_step(driver, coordinator.instructions, question, CORPUS)
-            expanded = _model_step(
-                driver, coordinator.instructions, question, CORPUS + draft
-            )
-            final = _model_step(
-                driver, coordinator.instructions, question, CORPUS + expanded
-            )
+            expanded = _model_step(driver, coordinator.instructions, question, CORPUS + draft)
+            final = _model_step(driver, coordinator.instructions, question, CORPUS + expanded)
             return {
                 "summary": f"Single-agent research: {final}",
                 "sources": ["https://example.org/recursive-delegation"],
@@ -227,6 +220,7 @@ def _build_runtime(
 
         runtime.register_definition(coordinator, handler=coordinator_handler)
     elif configuration == "flat-team":
+
         def flat_coordinator(context: ChildContext, task: Task) -> dict[str, Any]:
             question = str((context.task_input or {}).get("question", ""))
             session = runtime.session_for(task)
@@ -245,9 +239,7 @@ def _build_runtime(
                 )
             results = session.wait(handles, mode="all", timeout=60)
             combined = " | ".join(r.summary for r in results)
-            aggregate = _model_step(
-                driver, coordinator.instructions, question, CORPUS + combined
-            )
+            aggregate = _model_step(driver, coordinator.instructions, question, CORPUS + combined)
             return {
                 "summary": f"Flat-team research: {aggregate}",
                 "sources": ["https://example.org/recursive-delegation"],
@@ -255,9 +247,7 @@ def _build_runtime(
 
         def flat_researcher(context: ChildContext, task: Task) -> dict[str, Any]:
             question = str((context.task_input or {}).get("question", ""))
-            note = _model_step(
-                driver, "Research the question and cite sources.", question, CORPUS
-            )
+            note = _model_step(driver, "Research the question and cite sources.", question, CORPUS)
             return {
                 "summary": f"Researcher note: {note}",
                 "sources": ["https://example.org/recursive-delegation"],
@@ -266,6 +256,7 @@ def _build_runtime(
         runtime.register_definition(coordinator, handler=flat_coordinator)
         runtime.register_definition(researcher, handler=flat_researcher)
     elif configuration == "recursive":
+
         def recursive_coordinator(context: ChildContext, task: Task) -> dict[str, Any]:
             question = str((context.task_input or {}).get("question", ""))
             session = runtime.session_for(task)
@@ -280,9 +271,7 @@ def _build_runtime(
             )
             results = session.wait([handle], mode="all", timeout=60)
             child = results[0].summary if results else "no result"
-            aggregate = _model_step(
-                driver, coordinator.instructions, question, CORPUS + child
-            )
+            aggregate = _model_step(driver, coordinator.instructions, question, CORPUS + child)
             return {
                 "summary": f"Coordinated research: {aggregate}",
                 "sources": ["https://example.org/recursive-delegation"],
@@ -321,9 +310,7 @@ def run_configuration(configuration: str) -> ComparisonResult:
     max_depth = max((int(t.depth) for t in tasks), default=0)
     return ComparisonResult(
         configuration=configuration,
-        status=result.status.value
-        if hasattr(result.status, "value")
-        else str(result.status),
+        status=result.status.value if hasattr(result.status, "value") else str(result.status),
         tokens_input=driver.input_tokens,
         tokens_output=driver.output_tokens,
         model_steps=driver.steps,
@@ -364,8 +351,7 @@ def render_comparison_markdown(
         f"(`RunLimits.total_tokens`), enforced by the runtime's "
         "allocation ledger on every spawn reservation "
         f"({CHILD_TOKENS} tokens reserved per spawned child).",
-        "- Workload: one question, one fixed corpus, identical for all "
-        "three configurations.",
+        "- Workload: one question, one fixed corpus, identical for all three configurations.",
         "- Model: `MockModelDriver` with three canned responses, cycled "
         "in order; each agent step is one driver step.",
         "- Measurement: tokens counted at the driver (handler work "
@@ -466,7 +452,5 @@ def write_comparison_results(
     measured = results if results is not None else run_comparison()
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        render_comparison_markdown(measured), encoding="utf-8"
-    )
+    path.write_text(render_comparison_markdown(measured), encoding="utf-8")
     return measured

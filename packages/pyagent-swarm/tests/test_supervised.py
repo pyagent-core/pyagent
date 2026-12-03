@@ -47,13 +47,8 @@ def test_credential_never_reaches_the_worker() -> None:
     assert "sk-live-SECRET-VALUE-123" not in result
     assert result == "called with [REDACTED]"
     # The broker's audit log names the credential, never its value.
-    assert broker.call_log() == [
-        {"credential_id": handle.credential_id, "name": "payment-api"}
-    ]
-    assert all(
-        "sk-live-SECRET-VALUE-123" not in str(entry)
-        for entry in broker.call_log()
-    )
+    assert broker.call_log() == [{"credential_id": handle.credential_id, "name": "payment-api"}]
+    assert all("sk-live-SECRET-VALUE-123" not in str(entry) for entry in broker.call_log())
 
 
 def test_revoked_credential_cannot_be_used() -> None:
@@ -127,31 +122,23 @@ def test_resource_limits_reject_non_positive_values() -> None:
 
 def test_wall_clock_limit_enforced() -> None:
     runner = SupervisedRunner(
-        ResourceLimits(max_memory_mb=512, max_cpu_seconds=60,
-                       max_wall_seconds=0.5)
+        ResourceLimits(max_memory_mb=512, max_cpu_seconds=60, max_wall_seconds=0.5)
     )
     with pytest.raises(ResourceLimitExceeded, match="wall-clock"):
-        runner.run_checked(
-            [sys.executable, "-c", "import time; time.sleep(10)"]
-        )
+        runner.run_checked([sys.executable, "-c", "import time; time.sleep(10)"])
 
 
 def test_memory_limit_enforced() -> None:
     runner = SupervisedRunner(
-        ResourceLimits(max_memory_mb=64, max_cpu_seconds=60,
-                       max_wall_seconds=30.0)
+        ResourceLimits(max_memory_mb=64, max_cpu_seconds=60, max_wall_seconds=30.0)
     )
     with pytest.raises(ResourceLimitExceeded):
-        runner.run_checked(
-            [sys.executable, "-c", "x = bytearray(512 * 1024 * 1024)"]
-        )
+        runner.run_checked([sys.executable, "-c", "x = bytearray(512 * 1024 * 1024)"])
 
 
 def test_command_within_limits_succeeds() -> None:
     runner = SupervisedRunner(ResourceLimits())
-    result = runner.run_checked(
-        [sys.executable, "-c", "print('hello supervised')"]
-    )
+    result = runner.run_checked([sys.executable, "-c", "print('hello supervised')"])
     assert result.returncode == 0
     assert result.stdout.strip() == "hello supervised"
 

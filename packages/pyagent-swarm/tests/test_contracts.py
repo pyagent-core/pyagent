@@ -126,15 +126,11 @@ def test_idempotency_conflict_fields():
 
 
 def test_unsupported_capability_error_fields():
-    err = UnsupportedCapabilityError(
-        diagnostic_code=A2A_UNSUPPORTED, capability="a2a"
-    )
+    err = UnsupportedCapabilityError(diagnostic_code=A2A_UNSUPPORTED, capability="a2a")
     assert err.diagnostic_code == A2A_UNSUPPORTED
     assert err.capability == "a2a"
     assert isinstance(err, SwarmError)
-    assert UnsupportedCapabilityError(
-        diagnostic_code=MCP_UNSUPPORTED
-    ).capability is None
+    assert UnsupportedCapabilityError(diagnostic_code=MCP_UNSUPPORTED).capability is None
 
 
 def test_run_limits_defaults():

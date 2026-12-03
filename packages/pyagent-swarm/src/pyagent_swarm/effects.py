@@ -245,9 +245,7 @@ class EffectTracker:
                 f"entered IN_DOUBT and must not be retried automatically"
             )
 
-    def settle_from_evidence(
-        self, operation_id: str, evidence: str
-    ) -> EffectIntent:
+    def settle_from_evidence(self, operation_id: str, evidence: str) -> EffectIntent:
         """Settle a ``DISPATCHED`` intent from destination evidence.
 
         Used when the acknowledgement arrives after dispatch (for
@@ -276,9 +274,7 @@ class EffectTracker:
             self._save(intent)
             return intent
 
-    def mark_failed_with_evidence(
-        self, operation_id: str, evidence: str
-    ) -> EffectIntent:
+    def mark_failed_with_evidence(self, operation_id: str, evidence: str) -> EffectIntent:
         """Record destination evidence that the effect did NOT happen.
 
         Only destination evidence — a rejection, a "not found" query
@@ -369,9 +365,7 @@ class EffectTracker:
 
     # -- usage settlement ------------------------------------------------------
 
-    def settle_usage(
-        self, receipt: UsageReceipt, run_id: str = ""
-    ) -> UsageReceipt:
+    def settle_usage(self, receipt: UsageReceipt, run_id: str = "") -> UsageReceipt:
         """Mark a usage receipt settled, moving its reservation with it.
 
         A receipt that is already settled is returned unchanged (no
@@ -382,9 +376,7 @@ class EffectTracker:
         """
         with self._lock:
             existing = [
-                item
-                for item in self._store.get_receipts(receipt.task_id)
-                if item.id == receipt.id
+                item for item in self._store.get_receipts(receipt.task_id) if item.id == receipt.id
             ]
             if existing and existing[0].settlement_status == SettlementStatus.SETTLED:
                 return existing[0]

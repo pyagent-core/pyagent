@@ -29,7 +29,9 @@ def test_lifecycle_table_shape():
     assert TASK_LIFECYCLE[TaskState.CANCELLED] == set()
     assert TASK_LIFECYCLE[TaskState.TIMED_OUT] == set()
     assert TASK_LIFECYCLE[TaskState.IN_DOUBT] == {
-        TaskState.SUCCEEDED, TaskState.FAILED, TaskState.CANCELLED,
+        TaskState.SUCCEEDED,
+        TaskState.FAILED,
+        TaskState.CANCELLED,
     }
 
 
@@ -66,8 +68,10 @@ def test_illegal_transition_raises():
 
 def test_terminal_states_reject_any_transition():
     for terminal in (
-        TaskState.SUCCEEDED, TaskState.FAILED,
-        TaskState.CANCELLED, TaskState.TIMED_OUT,
+        TaskState.SUCCEEDED,
+        TaskState.FAILED,
+        TaskState.CANCELLED,
+        TaskState.TIMED_OUT,
     ):
         with pytest.raises(ProtocolError):
             TaskLifecycle.transition(_task(terminal), TaskState.RUNNING, "f1")
@@ -86,12 +90,8 @@ def test_in_doubt_resolves_but_not_back_to_running():
 def test_expected_version_mismatch_raises():
     task = _task(TaskState.PENDING, version=2)
     with pytest.raises(ProtocolError):
-        TaskLifecycle.transition(
-            task, TaskState.ADMITTED, "f1", expected_version=1
-        )
-    moved = TaskLifecycle.transition(
-        task, TaskState.ADMITTED, "f1", expected_version=2
-    )
+        TaskLifecycle.transition(task, TaskState.ADMITTED, "f1", expected_version=1)
+    moved = TaskLifecycle.transition(task, TaskState.ADMITTED, "f1", expected_version=2)
     assert moved.state_version == 3
 
 
@@ -99,11 +99,15 @@ def test_stale_fencing_token_raises():
     task = _task(TaskState.RUNNING)
     with pytest.raises(ProtocolError):
         TaskLifecycle.transition(
-            task, TaskState.SUCCEEDED, fencing_token="old",
+            task,
+            TaskState.SUCCEEDED,
+            fencing_token="old",
             current_fencing_token="new",
         )
     moved = TaskLifecycle.transition(
-        task, TaskState.SUCCEEDED, fencing_token="new",
+        task,
+        TaskState.SUCCEEDED,
+        fencing_token="new",
         current_fencing_token="new",
     )
     assert moved.state is TaskState.SUCCEEDED
@@ -133,10 +137,16 @@ def test_research_profile_shape():
 
 def test_research_profile_validation_passes():
     profile = research_report_v1()
-    assert validate_result(profile, {
-        "summary": "Doomscrolling drops with a 60-second pause.",
-        "sources": ["https://example.org/study"],
-    }) == []
+    assert (
+        validate_result(
+            profile,
+            {
+                "summary": "Doomscrolling drops with a 60-second pause.",
+                "sources": ["https://example.org/study"],
+            },
+        )
+        == []
+    )
 
 
 def test_research_profile_validation_fails_without_sources():
@@ -226,11 +236,14 @@ def test_validate_message_against_profile_message_schemas():
     assert any("minLength" in e for e in errors)
     errors = validate_message(profile, "question", {})
     assert any("missing required field 'question'" in e for e in errors)
-    assert validate_message(
-        profile,
-        "report",
-        {"summary": "done", "sources": ["https://example.org"]},
-    ) == []
+    assert (
+        validate_message(
+            profile,
+            "report",
+            {"summary": "done", "sources": ["https://example.org"]},
+        )
+        == []
+    )
     errors = validate_message(profile, "report", {"summary": "done", "sources": []})
     assert any("minItems" in e for e in errors)
 
@@ -261,20 +274,11 @@ def test_transition_validator_registry_runs_registered_code():
         "completed",
         lambda ctx, ev: ["no evidence"] if not ev.get("summary") else [],
     )
-    assert registry.validate("p/v1", "reviewing", "completed", {}, {}) == [
-        "no evidence"
-    ]
-    assert (
-        registry.validate(
-            "p/v1", "reviewing", "completed", {}, {"summary": "done"}
-        )
-        == []
-    )
+    assert registry.validate("p/v1", "reviewing", "completed", {}, {}) == ["no evidence"]
+    assert registry.validate("p/v1", "reviewing", "completed", {}, {"summary": "done"}) == []
     # Unregistered transitions are unconstrained by validators.
     assert registry.validate("p/v1", "accepted", "researching", {}, {}) == []
-    assert registry.registered_transitions() == [
-        ("p/v1", "reviewing", "completed")
-    ]
+    assert registry.registered_transitions() == [("p/v1", "reviewing", "completed")]
 
 
 def test_transition_validator_registry_rejects_non_callable_descriptions():
@@ -339,9 +343,7 @@ def test_completion_transition_fails_when_required_evidence_absent():
     with pytest.raises(ProtocolError, match="missing required evidence"):
         machine.transition(state, "completed", evidence={"summary": "done"})
     with pytest.raises(ProtocolError, match="must not be empty"):
-        machine.transition(
-            state, "completed", evidence={"summary": "done", "sources": []}
-        )
+        machine.transition(state, "completed", evidence={"summary": "done", "sources": []})
     with pytest.raises(ProtocolError, match="non-empty string"):
         machine.transition(
             state,
@@ -355,23 +357,25 @@ def test_check_completion_gate_reports_each_missing_key():
     errors = check_completion_gate(profile, {})
     assert len(errors) == 2
     assert all("missing required evidence" in e for e in errors)
-    assert check_completion_gate(
-        profile, {"summary": "done", "sources": ["https://example.org"]}
-    ) == []
+    assert (
+        check_completion_gate(profile, {"summary": "done", "sources": ["https://example.org"]})
+        == []
+    )
 
 
 def test_module_level_research_completion_validator_registered():
     assert ("research-report/v1", "reviewing", "completed") in (
         transition_validators.registered_transitions()
     )
-    errors = transition_validators.validate(
-        "research-report/v1", "reviewing", "completed", {}, {}
-    )
+    errors = transition_validators.validate("research-report/v1", "reviewing", "completed", {}, {})
     assert errors
-    assert transition_validators.validate(
-        "research-report/v1",
-        "reviewing",
-        "completed",
-        {},
-        {"summary": "done", "sources": ["https://example.org"]},
-    ) == []
+    assert (
+        transition_validators.validate(
+            "research-report/v1",
+            "reviewing",
+            "completed",
+            {},
+            {"summary": "done", "sources": ["https://example.org"]},
+        )
+        == []
+    )

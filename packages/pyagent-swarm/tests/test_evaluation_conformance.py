@@ -65,9 +65,7 @@ def _definitions() -> tuple[AgentDefinition, AgentDefinition]:
 
 def run_recursive_research(store, limits: RunLimits | None = None):
     """Run the §23 first-increment workload against ``store``."""
-    driver = MockModelDriver(
-        responses=["Mock model response: delegation needs bounded depth."]
-    )
+    driver = MockModelDriver(responses=["Mock model response: delegation needs bounded depth."])
     runtime = SwarmRuntime(
         store=store,
         backend=NativeBackend(driver),
@@ -166,12 +164,8 @@ def test_conformance_postgres_store_matches_sqlite(tmp_path: Path):
             pg_tasks = pg_store.list_tasks(run_id)
             sqlite_tasks = sqlite_store.list_tasks(sqlite_run_id)
             assert len(pg_tasks) == len(sqlite_tasks) == 3
-            assert sorted(t.depth for t in pg_tasks) == sorted(
-                t.depth for t in sqlite_tasks
-            )
-            assert sorted(t.state for t in pg_tasks) == sorted(
-                t.state for t in sqlite_tasks
-            )
+            assert sorted(t.depth for t in pg_tasks) == sorted(t.depth for t in sqlite_tasks)
+            assert sorted(t.state for t in pg_tasks) == sorted(t.state for t in sqlite_tasks)
         finally:
             sqlite_store.close()
     finally:
@@ -206,9 +200,7 @@ def test_conformance_stale_fencing_token_cannot_commit():
 def test_conformance_version_mismatch_is_a_lost_update():
     task = Task(id="t1", run_id="r1", state=TaskState.RUNNING, state_version=3)
     with pytest.raises(ProtocolError):
-        TaskLifecycle.transition(
-            task, TaskState.SUCCEEDED, fencing_token="t1", expected_version=2
-        )
+        TaskLifecycle.transition(task, TaskState.SUCCEEDED, fencing_token="t1", expected_version=2)
     moved = TaskLifecycle.transition(
         task, TaskState.SUCCEEDED, fencing_token="t1", expected_version=3
     )

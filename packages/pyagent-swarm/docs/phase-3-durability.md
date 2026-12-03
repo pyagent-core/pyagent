@@ -255,8 +255,7 @@ from pyagent_swarm.workers import InMemoryLeaseStore, LeaseManager
 
 store = InMemoryRunStore()
 store.save_run(Run(id="run_1", tenant="tenant_1", principal="host-1"))
-store.save_task(Task(id="task_1", run_id="run_1", tenant="tenant_1",
-                     state=TaskState.RUNNING))
+store.save_task(Task(id="task_1", run_id="run_1", tenant="tenant_1", state=TaskState.RUNNING))
 
 # Worker leasing with fencing tokens.
 manager = LeaseManager(InMemoryLeaseStore(), store)
@@ -265,8 +264,7 @@ print("lease fencing token:", lease.fencing_token)  # 1
 
 # Effect intents: register before dispatch, settle from evidence.
 tracker = EffectTracker(store)
-tracker.register("op_pay_1", "task_1", {"amount": 10},
-                 "https://pay.example")
+tracker.register("op_pay_1", "task_1", {"amount": 10}, "https://pay.example")
 settled = tracker.dispatch("op_pay_1", lambda intent: "receipt-123")
 print("effect status:", settled.status.value)  # acknowledged
 

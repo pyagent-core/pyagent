@@ -56,20 +56,25 @@ a base URL) is unconfigured, and `delegate()` refuses with
 ```python
 import threading
 from pyagent_swarm.integrations.a2a import (
-    A2AServer, AgentCard, RemoteAgentClient,
+    A2AServer,
+    AgentCard,
+    RemoteAgentClient,
 )
 
+
 def handler(task_input, cancel_event):
-    return {"summary": f"Remote note on: {task_input.get('text', '')}",
-            "sources": ["https://example.org/remote-source-1"]}
+    return {
+        "summary": f"Remote note on: {task_input.get('text', '')}",
+        "sources": ["https://example.org/remote-source-1"],
+    }
+
 
 card = AgentCard(name="remote-researcher", url="", version="1.0.0")
 server = A2AServer("127.0.0.1", 0, "shared-secret", card, handler)
 with server:
     card.url = server.url
-    client = RemoteAgentClient(card, tenant="tenant-1",
-                               secret="shared-secret", base_url=server.url)
-    client.fetch_agent_card()          # pins A2A 0.3.0
+    client = RemoteAgentClient(card, tenant="tenant-1", secret="shared-secret", base_url=server.url)
+    client.fetch_agent_card()  # pins A2A 0.3.0
     client.register(principal="host")  # HMAC-signed; 401 on a wrong secret
     done = client.wait_for(
         client.delegate({"question": "hi"}, idempotency_key="doc-001").remote_task_id

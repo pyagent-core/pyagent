@@ -98,9 +98,7 @@ def case_default() -> None:
         {"messages": [HumanMessage(content="go")]},
         config={"configurable": {"thread_id": "spike-default"}},
     )
-    tool_messages = [
-        m for m in result["messages"] if type(m).__name__ == "ToolMessage"
-    ]
+    tool_messages = [m for m in result["messages"] if type(m).__name__ == "ToolMessage"]
     assert tool_messages, "expected a tool result for the task call"
     assert "task is not available" in tool_messages[0].content
     record(
@@ -129,8 +127,7 @@ def case_custom() -> None:
         record(
             "custom (subagent spec)",
             "REFUSED",
-            "caller-supplied subagent spec refused with "
-            "SPAWN_CONTROL_UNSUPPORTED at construction",
+            "caller-supplied subagent spec refused with SPAWN_CONTROL_UNSUPPORTED at construction",
         )
     else:  # pragma: no cover - the refusal is the expected path
         raise AssertionError("subagent spec was not refused")
@@ -157,9 +154,7 @@ def case_custom() -> None:
         {"messages": [HumanMessage(content="go")]},
         config={"configurable": {"thread_id": "spike-custom"}},
     )
-    tool_messages = [
-        m for m in result["messages"] if type(m).__name__ == "ToolMessage"
-    ]
+    tool_messages = [m for m in result["messages"] if type(m).__name__ == "ToolMessage"]
     assert tool_messages
     assert "permission denied for write on /notes.txt" in tool_messages[0].content
     record(
@@ -272,9 +267,7 @@ def case_asynchronous() -> None:
         {"messages": [HumanMessage(content="go")]},
         config={"configurable": {"thread_id": "spike-async"}},
     )
-    tool_messages = [
-        m for m in result["messages"] if type(m).__name__ == "ToolMessage"
-    ]
+    tool_messages = [m for m in result["messages"] if type(m).__name__ == "ToolMessage"]
     assert tool_messages
     assert "start_async_task is not a valid tool" in tool_messages[0].content
     record(
@@ -343,9 +336,7 @@ def case_nested_sdk_fork() -> None:
         config={"configurable": {"thread_id": "spike-nested"}},
     )
     assert result["messages"][-1].content == "parent done"
-    refusal = (
-        "You are a subagent and cannot delegate to another subagent."
-    )
+    refusal = "You are a subagent and cannot delegate to another subagent."
     seen = any(
         refusal in str(getattr(m, "content", ""))
         for invocation in LoggingFakeChatModel.log

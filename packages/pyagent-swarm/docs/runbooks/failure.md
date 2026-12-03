@@ -30,11 +30,9 @@ store = InMemoryRunStore()
 task_id = "task_1"
 operation_id = "op_pay_1"
 store.save_run(Run(id="run_1", tenant="tenant_1", principal="host-1"))
-store.save_task(Task(id=task_id, run_id="run_1", tenant="tenant_1",
-                     state=TaskState.RUNNING))
+store.save_task(Task(id=task_id, run_id="run_1", tenant="tenant_1", state=TaskState.RUNNING))
 tracker = EffectTracker(store)
-tracker.register(operation_id, task_id, {"amount": 10},
-                 "https://pay.example")
+tracker.register(operation_id, task_id, {"amount": 10}, "https://pay.example")
 
 
 def _failing_dispatch(intent):
@@ -56,7 +54,7 @@ assert [d.operation_id for d in doubtful] == [operation_id]
 # 3. Resolve with an explicit, authorized decision:
 tracker.resolve_in_doubt(
     operation_id,
-    EffectStatus.ACKNOWLEDGED,   # it happened (evidence proves it)
+    EffectStatus.ACKNOWLEDGED,  # it happened (evidence proves it)
     # or EffectStatus.FAILED,    # evidence proves it did not happen
     # or EffectStatus.COMPENSATED,  # a compensation ran under its own auth
     authorization_ref="auth-1",

@@ -64,9 +64,7 @@ def _request(
     )
 
 
-def _registry(
-    definition: AgentDefinition | None = None, **kwargs
-) -> Registry:
+def _registry(definition: AgentDefinition | None = None, **kwargs) -> Registry:
     definition = definition or _definition()
     kwargs.setdefault("approved_definitions", frozenset({definition.digest}))
     kwargs.setdefault("allowed_namespaces", frozenset({"pyagent"}))
@@ -167,9 +165,7 @@ def test_expired_registration_excluded_from_discovery_and_its_commits_fenced() -
     agent = _registered(registry, now=start)
     later = start + timedelta(seconds=61)
     # Excluded from discovery once the lease has passed.
-    found = registry.discover(
-        DiscoveryQuery(tenant="tenant_1", requester="host-1"), now=later
-    )
+    found = registry.discover(DiscoveryQuery(tenant="tenant_1", requester="host-1"), now=later)
     assert found == []
     assert registry.list_registrations(now=later) == []
     # And its commits are fenced: discovery exclusion alone is not
@@ -197,17 +193,18 @@ def test_heartbeat_renews_lease_and_publishes_readiness_and_load() -> None:
     registry = _registry(lease_seconds=60)
     start = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
     agent = _registered(registry, now=start)
-    registry.heartbeat(
-        agent.id, "draining", load=0.5, now=start + timedelta(seconds=30)
-    )
+    registry.heartbeat(agent.id, "draining", load=0.5, now=start + timedelta(seconds=30))
     assert agent.registration.readiness == "draining"
     assert agent.load == 0.5
     assert agent.registration.lease_expiry == start + timedelta(seconds=90)
     # A draining agent is not discoverable and may not commit.
-    assert registry.discover(
-        DiscoveryQuery(tenant="tenant_1", requester="host-1"),
-        now=start + timedelta(seconds=31),
-    ) == []
+    assert (
+        registry.discover(
+            DiscoveryQuery(tenant="tenant_1", requester="host-1"),
+            now=start + timedelta(seconds=31),
+        )
+        == []
+    )
     with pytest.raises(AdmissionError, match="not ready"):
         registry.check_commit_allowed(agent.id, now=start + timedelta(seconds=31))
 
@@ -217,9 +214,7 @@ def test_heartbeat_on_expired_registration_rejected() -> None:
     start = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
     agent = _registered(registry, now=start)
     with pytest.raises(AdmissionError, match="re-register"):
-        registry.heartbeat(
-            agent.id, "ready", now=start + timedelta(seconds=61)
-        )
+        registry.heartbeat(agent.id, "ready", now=start + timedelta(seconds=61))
 
 
 def test_prune_expired_drops_expired_but_keeps_incarnation_count() -> None:
@@ -243,9 +238,7 @@ def test_incompatible_protocol_profile_rejected_at_admission() -> None:
     registry = _registry()
     token = registry.issue_bootstrap("tenant_1")
     with pytest.raises(AdmissionError, match="incompatible protocol"):
-        registry.register(
-            token, _request(protocols=frozenset({"unknown-protocol/v9"}))
-        )
+        registry.register(token, _request(protocols=frozenset({"unknown-protocol/v9"})))
 
 
 def test_unapproved_definition_rejected_at_admission() -> None:
@@ -294,9 +287,7 @@ def test_endpoint_policy_rejects_blocked_host() -> None:
     )
     token = registry.issue_bootstrap("tenant_1")
     with pytest.raises(AdmissionError, match="blocked"):
-        registry.register(
-            token, _request(locator="https://evil.example.org/agent")
-        )
+        registry.register(token, _request(locator="https://evil.example.org/agent"))
 
 
 def test_advertised_capability_never_grants_authority() -> None:
@@ -307,9 +298,7 @@ def test_advertised_capability_never_grants_authority() -> None:
     _registered(
         registry,
         _request(
-            advertised=frozenset(
-                {Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}
-            ),
+            advertised=frozenset({Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}),
             verified=frozenset({Capability.SPAWN_ADMISSION}),
         ),
     )
@@ -425,9 +414,7 @@ def test_discovery_filters_ineligible_even_when_they_rank_higher_on_relevance() 
         verified=frozenset(),
     )
     flashy = registry.list_registrations()[0]
-    assert flashy.registration.advertised_capabilities == frozenset(
-        {Capability.SPAWN_ADMISSION}
-    )
+    assert flashy.registration.advertised_capabilities == frozenset({Capability.SPAWN_ADMISSION})
     modest = _register_ranked(
         registry,
         definition,
@@ -441,9 +428,7 @@ def test_discovery_filters_ineligible_even_when_they_rank_higher_on_relevance() 
             tenant="tenant_1",
             requester="host-1",
             required_capabilities=frozenset({Capability.SPAWN_ADMISSION}),
-            desired_capabilities=frozenset(
-                {Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}
-            ),
+            desired_capabilities=frozenset({Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}),
         )
     )
     assert [candidate.agent.id for candidate in found] == [modest.id]
@@ -465,9 +450,7 @@ def test_discovery_ranks_by_relevance_then_load() -> None:
         "host-1",
         "local://high-relevance-busy",
         load=0.9,
-        verified=frozenset(
-            {Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}
-        ),
+        verified=frozenset({Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}),
     )
     high_relevance_idle = _register_ranked(
         registry,
@@ -475,9 +458,7 @@ def test_discovery_ranks_by_relevance_then_load() -> None:
         "host-1",
         "local://high-relevance-idle",
         load=0.1,
-        verified=frozenset(
-            {Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}
-        ),
+        verified=frozenset({Capability.SPAWN_ADMISSION, Capability.TOOL_ADMISSION}),
     )
     found = registry.discover(
         DiscoveryQuery(
@@ -505,12 +486,7 @@ def test_discovery_rejects_unauthorized_requester() -> None:
         load=0.0,
         verified=frozenset({Capability.SPAWN_ADMISSION}),
     )
-    assert (
-        registry.discover(
-            DiscoveryQuery(tenant="tenant_1", requester="mallory")
-        )
-        == []
-    )
+    assert registry.discover(DiscoveryQuery(tenant="tenant_1", requester="mallory")) == []
 
 
 def test_discovery_requires_requested_protocols() -> None:
@@ -562,9 +538,7 @@ def test_discovery_cache_never_outlives_registration_leases() -> None:
     registry.renew(agent.id, now=start + timedelta(seconds=30))
     assert [
         candidate.agent.id
-        for candidate in registry.discover(
-            query, now=start + timedelta(seconds=62)
-        )
+        for candidate in registry.discover(query, now=start + timedelta(seconds=62))
     ] == [agent.id]
 
 
@@ -572,13 +546,9 @@ def test_has_live_registration_for_policy_admission() -> None:
     registry = _registry(lease_seconds=60)
     definition = _definition()
     start = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
-    assert not registry.has_live_registration(
-        definition.digest, "tenant_1", now=start
-    )
+    assert not registry.has_live_registration(definition.digest, "tenant_1", now=start)
     _registered(registry, now=start)
-    assert registry.has_live_registration(
-        definition.digest, "tenant_1", now=start
-    )
+    assert registry.has_live_registration(definition.digest, "tenant_1", now=start)
     assert not registry.has_live_registration(
         definition.digest, "tenant_1", now=start + timedelta(seconds=61)
     )

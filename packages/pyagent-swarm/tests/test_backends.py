@@ -333,9 +333,7 @@ def test_a2a_delegate_raises_and_does_not_connect():
 def test_mcp_authorize_never_authorizes():
     gateway = MCPGateway(tenant="tenant-1")
     assert gateway.tenant == "tenant-1"
-    result = gateway.authorize_tool_call(
-        "task-1", "read_file", {"path": "/etc/passwd"}
-    )
+    result = gateway.authorize_tool_call("task-1", "read_file", {"path": "/etc/passwd"})
     assert result["authorized"] is False
     assert result["diagnostic"] == MCP_UNSUPPORTED
     assert "MCP_UNSUPPORTED" in result["reason"]

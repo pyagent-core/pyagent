@@ -151,9 +151,7 @@ class IdempotencyConflict(SwarmError):  # noqa: N818 — name follows the plan's
 
     def __init__(self, existing_id: str, message: str = "") -> None:
         self.existing_id = existing_id
-        self.message = message or (
-            f"idempotency conflict with existing operation {existing_id}"
-        )
+        self.message = message or (f"idempotency conflict with existing operation {existing_id}")
         super().__init__(self.message)
 
 
@@ -202,9 +200,7 @@ def canonical_digest(payload: dict[str, Any]) -> str:
     Canonical form: keys sorted, ``separators=(",", ":")``. Two dicts
     with the same content in any key order produce the same digest.
     """
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
-        "utf-8"
-    )
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 

@@ -168,9 +168,7 @@ class AllocationLedger:
         self.reservations[task_id] = reservation
         return reservation
 
-    def settle(
-        self, task_id: str, actual_tokens: int, actual_cost_minor: int
-    ) -> None:
+    def settle(self, task_id: str, actual_tokens: int, actual_cost_minor: int) -> None:
         """Move a task's reservation to settled with its actual usage.
 
         The reservation is removed (its hold is freed) and the actual
@@ -246,9 +244,7 @@ class PolicyEngine:
         """
         limits = self.ledger.limits
         if depth > limits.max_depth:
-            raise AdmissionError(
-                f"depth {depth} exceeds max_depth {limits.max_depth}"
-            )
+            raise AdmissionError(f"depth {depth} exceeds max_depth {limits.max_depth}")
         if self.ledger.descendant_count >= limits.max_descendants:
             raise AdmissionError(
                 f"descendant count {self.ledger.descendant_count} "
@@ -269,9 +265,7 @@ class PolicyEngine:
             )
         if self.registry is not None:
             tenant = parent_task.tenant if parent_task is not None else ""
-            if not self.registry.has_live_registration(
-                definition.digest, tenant
-            ):
+            if not self.registry.has_live_registration(definition.digest, tenant):
                 raise AdmissionError(
                     f"no live registration for definition "
                     f"{definition.namespace}/{definition.name}@"
@@ -280,9 +274,7 @@ class PolicyEngine:
                 )
 
     @staticmethod
-    def validate_child_limits(
-        parent_limits: ChildLimits, child_limits: ChildLimits
-    ) -> ChildLimits:
+    def validate_child_limits(parent_limits: ChildLimits, child_limits: ChildLimits) -> ChildLimits:
         """Return ``child_limits`` capped to ``parent_limits``.
 
         Each numeric field is the min of parent and child; the
@@ -291,34 +283,23 @@ class PolicyEngine:
         parent with no deadline imposes none).
         """
         deadline: int | None
-        if (
-            parent_limits.deadline_seconds is not None
-            and child_limits.deadline_seconds is not None
-        ):
-            deadline = min(
-                parent_limits.deadline_seconds, child_limits.deadline_seconds
-            )
+        if parent_limits.deadline_seconds is not None and child_limits.deadline_seconds is not None:
+            deadline = min(parent_limits.deadline_seconds, child_limits.deadline_seconds)
         elif child_limits.deadline_seconds is not None:
             deadline = child_limits.deadline_seconds
         else:
             deadline = parent_limits.deadline_seconds
         return ChildLimits(
             max_tokens=min(parent_limits.max_tokens, child_limits.max_tokens),
-            max_tool_calls=min(
-                parent_limits.max_tool_calls, child_limits.max_tool_calls
-            ),
+            max_tool_calls=min(parent_limits.max_tool_calls, child_limits.max_tool_calls),
             max_messages=min(parent_limits.max_messages, child_limits.max_messages),
             max_attempts=min(parent_limits.max_attempts, child_limits.max_attempts),
             deadline_seconds=deadline,
         )
 
     @staticmethod
-    def check_permissions(
-        requested: frozenset[str], granted: frozenset[str]
-    ) -> None:
+    def check_permissions(requested: frozenset[str], granted: frozenset[str]) -> None:
         """Raise :class:`AdmissionError` unless ``requested ⊆ granted``."""
         missing = requested - granted
         if missing:
-            raise AdmissionError(
-                f"requested permissions not granted: {sorted(missing)}"
-            )
+            raise AdmissionError(f"requested permissions not granted: {sorted(missing)}")

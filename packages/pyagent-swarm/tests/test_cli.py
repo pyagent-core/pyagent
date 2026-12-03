@@ -350,15 +350,9 @@ def test_cli_leases_list(tmp_path, capsys):
 def test_cli_leases_list_filters_by_status_and_tenant(tmp_path, capsys):
     path = _write_registry_snapshot(tmp_path, lease_past=True)
     # The lease expired in 2020: ready filter shows nothing.
-    assert (
-        main(["leases", "list", "--registry", str(path), "--status", "ready"])
-        == 0
-    )
+    assert main(["leases", "list", "--registry", str(path), "--status", "ready"]) == 0
     assert "no leases match" in capsys.readouterr().out
-    assert (
-        main(["leases", "list", "--registry", str(path), "--status", "expired"])
-        == 0
-    )
+    assert main(["leases", "list", "--registry", str(path), "--status", "expired"]) == 0
     out = capsys.readouterr().out
     assert "status=expired" in out
     assert (
@@ -455,9 +449,7 @@ def _seed_store_with_run(tmp_path):
 
 def test_cli_mailboxes_list(tmp_path, capsys):
     path = _seed_store_with_run(tmp_path)
-    assert (
-        main(["mailboxes", "list", "--store", str(path), "--run", "run-1"]) == 0
-    )
+    assert main(["mailboxes", "list", "--store", str(path), "--run", "run-1"]) == 0
     out = capsys.readouterr().out
     assert "task-root" in out
     assert "task-child" in out
@@ -513,10 +505,7 @@ def test_cli_mailboxes_list_unknown_task(tmp_path, capsys):
 
 def test_cli_mailboxes_list_missing_store(tmp_path, capsys):
     missing = tmp_path / "missing.db"
-    assert (
-        main(["mailboxes", "list", "--store", str(missing), "--run", "run-1"])
-        != 0
-    )
+    assert main(["mailboxes", "list", "--store", str(missing), "--run", "run-1"]) != 0
     assert "no durable store" in capsys.readouterr().err
 
 
@@ -536,9 +525,7 @@ def test_cli_budgets_show(tmp_path, capsys):
 
 def test_cli_budgets_show_unknown_run(tmp_path, capsys):
     path = _seed_store_with_run(tmp_path)
-    assert (
-        main(["budgets", "show", "--store", str(path), "--run", "run-9"]) != 0
-    )
+    assert main(["budgets", "show", "--store", str(path), "--run", "run-9"]) != 0
     assert "not found" in capsys.readouterr().err
 
 

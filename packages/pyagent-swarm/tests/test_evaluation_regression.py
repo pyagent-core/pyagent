@@ -71,9 +71,7 @@ def test_regression_first_increment_via_cli(tmp_path: Path):
 
 
 def test_regression_recursive_research_example_direct():
-    completed = _run_example_script(
-        EXAMPLES / "recursive_research" / "run_example.py"
-    )
+    completed = _run_example_script(EXAMPLES / "recursive_research" / "run_example.py")
     assert completed.returncode == 0, completed.stderr
     assert "grandchild exists: OK" in completed.stdout
 
@@ -89,9 +87,7 @@ def test_regression_recursive_research_example_blueprint():
 def test_regression_deepagents_interop_example():
     deepagents = pytest.importorskip("deepagents")
     assert deepagents.__version__ == "0.7.44"
-    completed = _run_example_script(
-        EXAMPLES / "deepagents_interop" / "run_example.py"
-    )
+    completed = _run_example_script(EXAMPLES / "deepagents_interop" / "run_example.py")
     assert completed.returncode == 0, completed.stderr
 
 
@@ -103,7 +99,5 @@ def test_regression_deepagents_spike():
 
 
 def test_regression_remote_delegation_example():
-    completed = _run_example_script(
-        EXAMPLES / "remote_delegation" / "run_example.py"
-    )
+    completed = _run_example_script(EXAMPLES / "remote_delegation" / "run_example.py")
     assert completed.returncode == 0, completed.stderr

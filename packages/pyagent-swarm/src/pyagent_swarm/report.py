@@ -46,8 +46,7 @@ _ENFORCEMENT_BOUNDARIES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "Protocol",
-        "Outputs validated against the task's protocol profile before a "
-        "task may complete.",
+        "Outputs validated against the task's protocol profile before a task may complete.",
         "tasks",
     ),
     (
@@ -58,8 +57,7 @@ _ENFORCEMENT_BOUNDARIES: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "Mailbox",
-        "Parent/child delivery by default; peer delivery only on an "
-        "explicit, expirable PeerGrant.",
+        "Parent/child delivery by default; peer delivery only on an explicit, expirable PeerGrant.",
         "messages",
     ),
     (
@@ -83,8 +81,7 @@ def _state_label(state: Any) -> str:
 
 def _tokens(receipts: list[Any]) -> tuple[int, int]:
     total = sum(
-        int(getattr(r, "input_tokens", 0)) + int(getattr(r, "output_tokens", 0))
-        for r in receipts
+        int(getattr(r, "input_tokens", 0)) + int(getattr(r, "output_tokens", 0)) for r in receipts
     )
     cost = sum(int(getattr(r, "price_minor", 0)) for r in receipts)
     return total, cost
@@ -233,7 +230,7 @@ def render_run_report(data: dict[str, Any]) -> str:
     limits = data["limits"]
     lines: list[str] = []
     lines.append("<!DOCTYPE html>")
-    lines.append("<html lang=\"en\"><head><meta charset=\"utf-8\">")
+    lines.append('<html lang="en"><head><meta charset="utf-8">')
     lines.append(f"<title>Swarm run {esc(data['run_id'])}</title>")
     lines.append(
         "<style>"
@@ -274,15 +271,9 @@ def render_run_report(data: dict[str, Any]) -> str:
         "deadline_seconds",
     ):
         lines.append(f"<tr><td>{esc(key)}</td><td>{limits[key]}</td></tr>")
-    lines.append(
-        f"<tr><td>settled tokens</td><td>{data['settled_tokens']}</td></tr>"
-    )
-    lines.append(
-        f"<tr><td>settled cost (minor)</td><td>{data['settled_cost_minor']}</td></tr>"
-    )
-    lines.append(
-        f"<tr><td>remaining tokens</td><td>{data['remaining_tokens']}</td></tr>"
-    )
+    lines.append(f"<tr><td>settled tokens</td><td>{data['settled_tokens']}</td></tr>")
+    lines.append(f"<tr><td>settled cost (minor)</td><td>{data['settled_cost_minor']}</td></tr>")
+    lines.append(f"<tr><td>remaining tokens</td><td>{data['remaining_tokens']}</td></tr>")
     lines.append("</table>")
     lines.append(f"<h2>Task tree ({data['task_count']} tasks)</h2>")
     lines.append(
@@ -302,15 +293,10 @@ def render_run_report(data: dict[str, Any]) -> str:
         )
     lines.append("</table>")
     lines.append("<h2>Effects</h2>")
-    effect_rows = [
-        (row["id"], effect)
-        for row in data["tasks"]
-        for effect in row["effects"]
-    ]
+    effect_rows = [(row["id"], effect) for row in data["tasks"] for effect in row["effects"]]
     if effect_rows:
         lines.append(
-            "<table><tr><th>Task</th><th>Operation</th><th>Status</th>"
-            "<th>Destination</th></tr>"
+            "<table><tr><th>Task</th><th>Operation</th><th>Status</th><th>Destination</th></tr>"
         )
         for task_id, effect in effect_rows:
             lines.append(
@@ -323,11 +309,7 @@ def render_run_report(data: dict[str, Any]) -> str:
     else:
         lines.append("<p>No effect intents recorded for this run.</p>")
     lines.append("<h2>Mailboxes</h2>")
-    message_rows = [
-        (row["id"], message)
-        for row in data["tasks"]
-        for message in row["messages"]
-    ]
+    message_rows = [(row["id"], message) for row in data["tasks"] for message in row["messages"]]
     if message_rows:
         lines.append(
             "<table><tr><th>Task</th><th>Message</th><th>Kind</th>"
@@ -352,9 +334,7 @@ def render_run_report(data: dict[str, Any]) -> str:
     for row in data["tasks"]:
         if row["has_checkpoint"]:
             keys = ", ".join(esc(key) for key in row["checkpoint_keys"])
-            lines.append(
-                f"<p><code>{esc(row['id'])}</code>: {keys}</p>"
-            )
+            lines.append(f"<p><code>{esc(row['id'])}</code>: {keys}</p>")
     lines.append("<h2>Pending outbox</h2>")
     if data["outbox_pending"]:
         lines.append("<ul>")
@@ -374,7 +354,7 @@ def render_run_report(data: dict[str, Any]) -> str:
         lines.append(
             f"<tr><td>{esc(boundary['name'])}</td>"
             f"<td>{esc(boundary['description'])}</td>"
-            f"<td class=\"{cls}\">{esc(boundary['evidence'])}</td></tr>"
+            f'<td class="{cls}">{esc(boundary["evidence"])}</td></tr>'
         )
     lines.append("</table>")
     lines.append("</body></html>")

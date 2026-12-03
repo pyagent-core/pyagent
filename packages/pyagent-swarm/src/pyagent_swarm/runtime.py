@@ -290,15 +290,11 @@ def recursive_researcher_handler(
             session = runtime.session_for(task)
             handle = session.spawn(
                 researcher,
-                TaskSpec(
-                    input={"question": question}, protocol=_DEFAULT_PROTOCOL
-                ),
+                TaskSpec(input={"question": question}, protocol=_DEFAULT_PROTOCOL),
                 limits=ChildLimits(max_tokens=5000),
             )
             child_results = session.wait([handle], mode="all", timeout=60)
-            child_summary = (
-                child_results[0].summary if child_results else "no result"
-            )
+            child_summary = child_results[0].summary if child_results else "no result"
             return {
                 "summary": f"Researched (depth {task.depth}): {child_summary}",
                 "sources": list(_EXAMPLE_SOURCES),
@@ -573,9 +569,7 @@ class SwarmRuntime:
         runtime = cls(store=store, tenant=tenant, limits=limits, backend=backend)
         agents = list(getattr(plan, "agents", None) or [])
         is_example = getattr(plan, "workflow", None) == "recursive-research"
-        researcher = next(
-            (d for d in agents if d.name != "coordinator"), None
-        )
+        researcher = next((d for d in agents if d.name != "coordinator"), None)
         has_deepagents = any(
             (getattr(d, "backend", None) or "native") == "deepagents" for d in agents
         )
@@ -590,9 +584,7 @@ class SwarmRuntime:
             if is_example and definition.name == "coordinator" and researcher is not None:
                 runtime.register_definition(
                     definition,
-                    handler=recursive_research_coordinator_handler(
-                        runtime, researcher
-                    ),
+                    handler=recursive_research_coordinator_handler(runtime, researcher),
                 )
             elif is_example and definition.name == "researcher":
                 runtime.register_definition(
@@ -652,9 +644,7 @@ class SwarmRuntime:
 
         native = runtime.backend if isinstance(runtime.backend, NativeBackend) else None
         try:
-            runtime.backend = DeepAgentsBackend(
-                model, delegate=delegate, native_backend=native
-            )
+            runtime.backend = DeepAgentsBackend(model, delegate=delegate, native_backend=native)
         except UnsupportedCapabilityError:
             return False
         return True
@@ -701,7 +691,6 @@ class SwarmRuntime:
         spec: dict[str, Any] = load_spec_file(path)
         plan = compile_spec(spec)
         return cls.from_spec(plan, store=store, tenant=tenant, model=model, backend=backend)
-
 
     def _granted_for(self, task: Task) -> frozenset[str]:
         """Permissions a task may delegate: its executing definition's
@@ -768,8 +757,7 @@ class SwarmRuntime:
                         if self._spawn_digests.get(key) != digest:
                             raise IdempotencyConflict(
                                 existing_id,
-                                f"idempotency key {idempotency_key!r} reused "
-                                "with different input",
+                                f"idempotency key {idempotency_key!r} reused with different input",
                             )
                         return TaskHandle(
                             task_id=existing.id,
@@ -838,8 +826,7 @@ class SwarmRuntime:
             "swarm.task.created",
             run.id,
             task.id,
-            {"parent_task_id": parent_task.id, "definition_id": definition_id,
-             "depth": task.depth},
+            {"parent_task_id": parent_task.id, "definition_id": definition_id, "depth": task.depth},
         )
         # (e) dispatch; the handle is returned immediately.
         future = self._executor.submit(self._execute_task, task, definition, task_spec)
@@ -864,7 +851,12 @@ class SwarmRuntime:
             with contextlib.suppress(Exception):
                 self._settle(task, _zero_usage())
             return self._complete(
-                task, TaskState.FAILED, {}, _zero_usage(), error, None,
+                task,
+                TaskState.FAILED,
+                {},
+                _zero_usage(),
+                error,
+                None,
                 fencing_token=new_id("fence"),
             )
 
@@ -899,13 +891,9 @@ class SwarmRuntime:
             else:
                 parent_context = self._contexts.get(task.parent_id or "")
                 task_input = getattr(task_spec, "input", None) or {}
-                context = build_child_context(
-                    parent_context, task, dict(task_input)
-                )
+                context = build_child_context(parent_context, task, dict(task_input))
                 self._contexts[task.id] = context
-                result: BackendResult = self.backend.execute(
-                    attempt, definition, task, context
-                )
+                result: BackendResult = self.backend.execute(attempt, definition, task, context)
                 output = result.output if isinstance(result.output, dict) else {}
                 usage = _usage_dict(result.usage)
                 attempt.backend_id = result.backend_id
@@ -959,18 +947,26 @@ class SwarmRuntime:
             settlement_status=SettlementStatus.SETTLED,
         )
         self.store.save_receipt(receipt)
-        attempt.state = (
-            AttemptState.FAILED if error is not None else AttemptState.SUCCEEDED
-        )
+        attempt.state = AttemptState.FAILED if error is not None else AttemptState.SUCCEEDED
         attempt.outcome = error or "succeeded"
         self.store.save_attempt(attempt)
         if error is not None:
             return self._complete(
-                task, TaskState.FAILED, output, usage, error, receipt.id,
+                task,
+                TaskState.FAILED,
+                output,
+                usage,
+                error,
+                receipt.id,
                 fencing_token=attempt.fencing_token,
             )
         return self._complete(
-            task, TaskState.SUCCEEDED, output, usage, None, receipt.id,
+            task,
+            TaskState.SUCCEEDED,
+            output,
+            usage,
+            None,
+            receipt.id,
             fencing_token=attempt.fencing_token,
         )
 
@@ -1009,10 +1005,7 @@ class SwarmRuntime:
         except ProtocolError:
             current = self._tasks.get(task.id)
             if current is not None and current.state in _TERMINAL_STATES:
-                if (
-                    current.state == TaskState.CANCELLED
-                    or task.id in self._cancelled
-                ):
+                if current.state == TaskState.CANCELLED or task.id in self._cancelled:
                     # Cancelled concurrently with this completion:
                     # the cancellation wins.
                     return self._finish_cancelled(task)
@@ -1029,8 +1022,7 @@ class SwarmRuntime:
             "swarm.task.completed",
             task.run_id,
             task.id,
-            {"state": getattr(state, "value", str(state)), "error": error,
-             "usage": usage},
+            {"state": getattr(state, "value", str(state)), "error": error, "usage": usage},
         )
         return result
 
@@ -1048,15 +1040,12 @@ class SwarmRuntime:
         current = self._tasks.get(task.id, task)
         if current.state != TaskState.CANCELLED:
             with contextlib.suppress(ProtocolError):  # already terminal
-                self._transition(
-                    current, TaskState.CANCELLED, fencing_token=new_id("fence")
-                )
+                self._transition(current, TaskState.CANCELLED, fencing_token=new_id("fence"))
         self._emit(
             "swarm.task.completed",
             task.run_id,
             task.id,
-            {"state": TaskState.CANCELLED.value, "error": "cancelled",
-             "usage": _zero_usage()},
+            {"state": TaskState.CANCELLED.value, "error": "cancelled", "usage": _zero_usage()},
         )
         return result
 
@@ -1189,9 +1178,7 @@ class SwarmRuntime:
         if ledger is not None:
             ledger.release(task_id)
         try:
-            task = self._transition(
-                task, TaskState.CANCELLED, fencing_token=new_id("fence")
-            )
+            task = self._transition(task, TaskState.CANCELLED, fencing_token=new_id("fence"))
         except ProtocolError:
             current = self._tasks.get(task_id)
             if current is not None and current.state in _TERMINAL_STATES:
@@ -1205,7 +1192,6 @@ class SwarmRuntime:
             {"reason": reason},
         )
         return task
-
 
     # -- inspection --------------------------------------------------------
 
@@ -1285,9 +1271,7 @@ class SwarmRuntime:
                 return list(stored)
         return [t for t in self._tasks.values() if t.run_id == run_id]
 
-    def _transition(
-        self, task: Task, new_state: TaskState, *, fencing_token: str
-    ) -> Task:
+    def _transition(self, task: Task, new_state: TaskState, *, fencing_token: str) -> Task:
         """Move a task through TaskLifecycle and persist the new record.
 
         Returns the NEW task (lifecycle transitions never mutate in
@@ -1304,13 +1288,9 @@ class SwarmRuntime:
         ledger = self._ledgers.get(task.run_id)
         if ledger is None:
             return
-        ledger.settle(
-            task.id, usage["input_tokens"] + usage["output_tokens"], usage["price_minor"]
-        )
+        ledger.settle(task.id, usage["input_tokens"] + usage["output_tokens"], usage["price_minor"])
 
-    def _emit(
-        self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]
-    ) -> None:
+    def _emit(self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]) -> None:
         """Fan an event out to the EventBus (best-effort telemetry)."""
         # Event fan-out must never fail the task.
         with contextlib.suppress(Exception):
@@ -1325,9 +1305,7 @@ class SwarmSession:
     goes through the runtime's governed paths.
     """
 
-    def __init__(
-        self, runtime: SwarmRuntime, task: Task, authority: frozenset[str]
-    ) -> None:
+    def __init__(self, runtime: SwarmRuntime, task: Task, authority: frozenset[str]) -> None:
         self.runtime = runtime
         self.task = task
         self.authority = authority
@@ -1340,9 +1318,7 @@ class SwarmSession:
         idempotency_key: str | None = None,
     ) -> TaskHandle:
         """Create a managed child activation under this session's task."""
-        return self.runtime.spawn_child(
-            self.task, definition, task, limits, idempotency_key
-        )
+        return self.runtime.spawn_child(self.task, definition, task, limits, idempotency_key)
 
     def delegate(
         self,
@@ -1402,17 +1378,13 @@ class SwarmSession:
         timeout: float | None = None,
     ) -> list[TaskResult]:
         """Wait for child tasks; an elapsed timeout returns what completed."""
-        return self.runtime.wait(
-            handles, mode=mode, timeout=timeout, waiter_task_id=self.task.id
-        )
+        return self.runtime.wait(handles, mode=mode, timeout=timeout, waiter_task_id=self.task.id)
 
     def cancel(self, handle: TaskHandle, reason: str) -> Task:
         """Cancel a child task (propagates to its descendants)."""
         return self.runtime.cancel_task(handle.task_id, reason)
 
-    def events(
-        self, handle: TaskHandle, after_cursor: int | None = None
-    ) -> list[Event]:
+    def events(self, handle: TaskHandle, after_cursor: int | None = None) -> list[Event]:
         """Events for a task from the EventBus, after an optional cursor."""
         events = self.runtime.event_bus.events_for_task(handle.task_id)
         if after_cursor is None:

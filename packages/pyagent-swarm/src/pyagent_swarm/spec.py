@@ -50,9 +50,7 @@ _LIMIT_KEYS = (
     "total_tokens",
     "deadline_seconds",
 )
-_DEFAULT_LIMITS: dict[str, int] = {
-    key: getattr(RunLimits(), key) for key in _LIMIT_KEYS
-}
+_DEFAULT_LIMITS: dict[str, int] = {key: getattr(RunLimits(), key) for key in _LIMIT_KEYS}
 
 #: Plausible ranges for the known limits ("within RunLimits ranges"):
 #: every limit must be a positive integer, bounded well above the §16.1
@@ -120,9 +118,7 @@ def _resolve_protocol(protocol_id: str) -> ProtocolProfile:
     profile = research_report_v1()
     claimed = getattr(profile, "id", getattr(profile, "protocol_id", protocol_id))
     if claimed != protocol_id:
-        raise SwarmError(
-            f"protocol profile mismatch: expected {protocol_id!r}, got {claimed!r}"
-        )
+        raise SwarmError(f"protocol profile mismatch: expected {protocol_id!r}, got {claimed!r}")
     return profile
 
 
@@ -139,15 +135,8 @@ def _validated_limits(raw: Any) -> dict[str, int]:
         if key not in limits:
             continue
         value = limits[key]
-        if (
-            not isinstance(value, int)
-            or isinstance(value, bool)
-            or not low <= value <= high
-        ):
-            raise SwarmError(
-                f"limit {key!r} must be an integer in [{low}, {high}], "
-                f"got {value!r}"
-            )
+        if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+            raise SwarmError(f"limit {key!r} must be an integer in [{low}, {high}], got {value!r}")
     return limits
 
 
@@ -165,9 +154,7 @@ def compile_spec(spec: dict[str, Any]) -> SwarmPlan:
         raise SwarmError("spec must be a mapping")
     api_version = spec.get("api_version", "")
     if not isinstance(api_version, str) or not api_version.startswith("pyagent/"):
-        raise SwarmError(
-            f"unsupported api_version: {api_version!r} (expected 'pyagent/...')"
-        )
+        raise SwarmError(f"unsupported api_version: {api_version!r} (expected 'pyagent/...')")
     workflow = spec.get("workflow", "")
     if not isinstance(workflow, str) or not workflow:
         raise SwarmError("spec workflow must be a non-empty string")
@@ -233,9 +220,7 @@ def load_spec_file(path: str | Path) -> dict[str, Any]:
         with path.open("r", encoding="utf-8") as handle:
             data = yaml.safe_load(handle)
     else:
-        raise SwarmError(
-            f"unsupported spec file type: {path.suffix!r} (use .json or .yaml)"
-        )
+        raise SwarmError(f"unsupported spec file type: {path.suffix!r} (use .json or .yaml)")
     if data is None:
         raise SwarmError(f"spec file is empty: {path}")
     if not isinstance(data, dict):

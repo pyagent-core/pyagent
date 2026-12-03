@@ -127,9 +127,7 @@ class CancellationManager:
                 )
         with self._lock:
             record = self._records.get(task_id)
-            return (
-                CancellationRecord(**vars(record)) if record is not None else None
-            )
+            return CancellationRecord(**vars(record)) if record is not None else None
 
     def _save(self, record: CancellationRecord) -> None:
         store = self._store
@@ -206,9 +204,7 @@ class CancellationManager:
             self._store.save_task(task)
         return record
 
-    def confirm(
-        self, task_id: str, termination_proof: str
-    ) -> CancellationRecord:
+    def confirm(self, task_id: str, termination_proof: str) -> CancellationRecord:
         """Confirm termination — only with a proof. No proof, no confirm.
 
         ``termination_proof`` is either a worker acknowledgement

@@ -36,9 +36,7 @@ def _run_with_effect(store):
     tasks = store.list_tasks(run_id)
     operation_id = new_id("op_report")
     tracker = EffectTracker(store)
-    tracker.register(
-        operation_id, tasks[0].id, {"amount": 10}, "https://pay.example"
-    )
+    tracker.register(operation_id, tasks[0].id, {"amount": 10}, "https://pay.example")
     tracker.dispatch(operation_id, lambda intent: "receipt-123")
     return run_id, tasks, operation_id
 
@@ -204,12 +202,7 @@ def test_cli_effects_list_single_task(tmp_path: Path, capsys):
 
 def test_cli_effects_list_unknown_run(tmp_path: Path, capsys):
     store_path, _, _, _ = _sqlite_run(tmp_path)
-    assert (
-        cli_main(
-            ["effects", "list", "--store", str(store_path), "--run", "run_nope"]
-        )
-        == 1
-    )
+    assert cli_main(["effects", "list", "--store", str(store_path), "--run", "run_nope"]) == 1
     assert "not found" in capsys.readouterr().err
 
 

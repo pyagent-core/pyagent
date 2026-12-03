@@ -54,14 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     for index, block in enumerate(blocks, start=1):
         first_line = block.strip().splitlines()[0].strip() if block.strip() else ""
         if first_line.startswith("# requires-live:"):
-            service = first_line[len("# requires-live:"):].strip()
+            service = first_line[len("# requires-live:") :].strip()
             if service == "postgres" and not args.live_postgres_dsn:
                 skipped.append(f"block {index} (needs live postgres)")
                 continue
         if first_line.startswith("# doc-test: skip:"):
-            skipped.append(
-                f"block {index} ({first_line[len('# doc-test: skip:'):].strip()})"
-            )
+            skipped.append(f"block {index} ({first_line[len('# doc-test: skip:') :].strip()})")
             continue
         try:
             compiled = compile(block, f"{args.path}#block-{index}", "exec")

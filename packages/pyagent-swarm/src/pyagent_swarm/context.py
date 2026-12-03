@@ -242,10 +242,7 @@ class ObligationRegistry:
             if obligation is None:
                 raise KeyError(f"unknown obligation {obligation_id}")
             if obligation.status != "pending":
-                raise ValueError(
-                    f"obligation {obligation_id} is {obligation.status}, "
-                    "not pending"
-                )
+                raise ValueError(f"obligation {obligation_id} is {obligation.status}, not pending")
             obligation.status = "fulfilled"
             return obligation
 
@@ -259,10 +256,7 @@ class ObligationRegistry:
             if obligation is None:
                 raise KeyError(f"unknown obligation {obligation_id}")
             if obligation.status != "pending":
-                raise ValueError(
-                    f"obligation {obligation_id} is {obligation.status}, "
-                    "not pending"
-                )
+                raise ValueError(f"obligation {obligation_id} is {obligation.status}, not pending")
             obligation.status = "cancelled"
             if reason:
                 obligation.description = f"{obligation.description} [cancelled: {reason}]"
@@ -344,9 +338,7 @@ def compress_context(
     )
 
 
-def verify_preserved(
-    before: Obligations, compressed: CompressedContext
-) -> list[str]:
+def verify_preserved(before: Obligations, compressed: CompressedContext) -> list[str]:
     """Prove compression preserved every obligation-bearing field.
 
     Returns a list of discrepancies (empty means preserved): the
@@ -359,22 +351,16 @@ def verify_preserved(
     after = compressed.obligations
     errors: list[str] = []
     if after.task_id != before.task_id:
-        errors.append(
-            f"task_id changed: {before.task_id!r} -> {after.task_id!r}"
-        )
+        errors.append(f"task_id changed: {before.task_id!r} -> {after.task_id!r}")
     if after.handles != before.handles:
-        errors.append(
-            f"handles changed: {before.handles!r} -> {after.handles!r}"
-        )
+        errors.append(f"handles changed: {before.handles!r} -> {after.handles!r}")
     if after.permissions != before.permissions:
         errors.append(
-            f"permissions changed: {sorted(before.permissions)!r} -> "
-            f"{sorted(after.permissions)!r}"
+            f"permissions changed: {sorted(before.permissions)!r} -> {sorted(after.permissions)!r}"
         )
     if after.pending_messages != before.pending_messages:
         errors.append(
-            "pending_messages changed: "
-            f"{before.pending_messages} -> {after.pending_messages}"
+            f"pending_messages changed: {before.pending_messages} -> {after.pending_messages}"
         )
     if after.budget_tokens_remaining != before.budget_tokens_remaining:
         errors.append(
@@ -384,8 +370,7 @@ def verify_preserved(
         )
     if after.obligation_ids != before.obligation_ids:
         errors.append(
-            f"obligation_ids changed: {before.obligation_ids!r} -> "
-            f"{after.obligation_ids!r}"
+            f"obligation_ids changed: {before.obligation_ids!r} -> {after.obligation_ids!r}"
         )
     if compressed.task_id != before.task_id:
         errors.append(
@@ -471,17 +456,13 @@ def build_child_context(
         artifacts=merged_artifacts,
         sensitivity=sensitivity,
         provenance={
-            "parent_task_id": (
-                parent_context.task_id if parent_context is not None else None
-            ),
+            "parent_task_id": (parent_context.task_id if parent_context is not None else None),
             "inherit_full_history": bool(inherit_full_history),
         },
     )
 
 
-def redact(
-    item: ContextItem, allowed_sensitivity: Sensitivity
-) -> ContextItem | None:
+def redact(item: ContextItem, allowed_sensitivity: Sensitivity) -> ContextItem | None:
     """Return ``item`` when it may cross a boundary, else ``None``.
 
     An item is allowed when its sensitivity does not outrank
@@ -489,9 +470,7 @@ def redact(
     RESTRICTED. An item more sensitive than the boundary allows is
     dropped (``None``), never downgraded in place.
     """
-    if _sensitivity_rank(item.sensitivity) > _sensitivity_rank(
-        allowed_sensitivity
-    ):
+    if _sensitivity_rank(item.sensitivity) > _sensitivity_rank(allowed_sensitivity):
         return None
     return item
 
