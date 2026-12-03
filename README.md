@@ -11,7 +11,7 @@ pip install pyagent-all   # full stack
 
 ## Architecture Pillars
 
-PyAgent is built around four pillars that mirror the lifecycle of a production multi-agent system:
+PyAgent is built around five pillars that mirror the lifecycle of a production multi-agent system:
 
 ### 📋 Blueprint — declare your system
 
@@ -41,6 +41,12 @@ PyAgent is built around four pillars that mirror the lifecycle of a production m
 | **pyagent-trace** | `TraceEventBus` pub/sub, OTel spans, Langfuse export, cost tracking, record/replay | `pip install pyagent-trace` |
 | **pyagent-studio** | `kubectl`-style CLI + FastAPI web dashboard: simulate, diff, trace explorer, governance | `pip install pyagent-studio` |
 
+### 🛡️ Governance — run recursive agents safely
+
+| Package | What it does | Install |
+|---------|-------------|---------|
+| **pyagent-swarm** | Governed runtime for recursive agents: admission, budget ledger, protocol validation, durable stores, Deep Agents / A2A / MCP | `pip install pyagent-swarm` |
+
 ---
 
 > Install everything at once: `pip install pyagent-all`  
@@ -68,6 +74,7 @@ PyAgent is built around four pillars that mirror the lifecycle of a production m
 - [pyagent-context](#pyagent-context)
 - [pyagent-blueprint](#pyagent-blueprint)
 - [pyagent-studio](#pyagent-studio)
+- [pyagent-swarm](#pyagent-swarm)
 - [End-to-end integration](#end-to-end-integration)
 - [When to use which pattern](#when-to-use-which-pattern)
 - [Cookbook](#cookbook)
@@ -1859,6 +1866,47 @@ traces = TraceService()
 spans = traces.load("traces/run.jsonl")
 print(traces.summary())
 ```
+
+## pyagent-swarm
+
+Governed runtime for recursive agents — one agent spawning another as a managed child task, with the runtime (not the agent) enforcing the rules. Handlers spawn through a per-task `SwarmSession` (`session.spawn(...)`, `session.wait(...)`).
+
+- **Admission** — depth, descendant count, deadlines, and permissions: a child may only use tools its parent holds.
+- **Budget** — one hierarchical allocation ledger per run; `settled + reserved <= root allocation` is checked on every mutation.
+- **Protocol** — outputs are validated against the task's protocol profile (`research-report/v1` requires a non-empty summary and at least one source).
+- **Lifecycle** — tasks move through `TaskLifecycle` with fencing tokens and version checks; cancellation propagates to owned descendants.
+- **Idempotency** — reusing an idempotency key with the same input returns the existing handle; a different input raises `IdempotencyConflict`.
+
+Execution is durable and supervised: SQLite and PostgreSQL `RunStore`s, registration with leases and incarnation identity, peer mailboxes, supervised workers with gateway-only credentials, real Deep Agents execution (pinned `deepagents==0.7.44`), A2A federation, and MCP tools. Six evaluation suites (conformance, fault injection, security boundaries, compatibility, regression, controlled-budget comparison) — 443 tests passing.
+
+```bash
+pip install pyagent-swarm
+
+# From a checkout of the repo — validate and run the recursive-research blueprint
+pyagent-swarm validate examples/recursive_research/research.swarm.yaml
+pyagent-swarm run examples/recursive_research/research.swarm.yaml --store runs.db
+pyagent-swarm tasks tree <run-id> --store runs.db
+pyagent-swarm budgets show --store runs.db --run <run-id>
+pyagent-swarm report --store runs.db --run <run-id> --out run.html
+```
+
+```python
+from pyagent_swarm.runtime import SwarmRuntime
+from pyagent_swarm.spec import compile_spec, load_spec_file
+from pyagent_swarm.storage import SqliteRunStore
+
+plan = compile_spec(load_spec_file("examples/recursive_research/research.swarm.yaml"))
+runtime = SwarmRuntime.from_spec(plan, store=SqliteRunStore("runs.db"))
+result = runtime.run(
+    workflow="recursive-research",
+    input={"question": "Compare approaches to recursive delegation."},
+    idempotency_key="research-request-001",
+)
+print(result.status, result.summary)
+print(runtime.task_tree_text(runtime.get_task(result.task_id).run_id))
+```
+
+> **Current limits:** no real provider model has been run yet (evaluation uses a fake model); Deep Agents async subagents are refused; the A2A server has no TLS and no exactly-once guarantee across a server restart; delegation is local-only, with no multi-host deployment yet.
 
 ## End-to-End Integration
 

@@ -349,3 +349,29 @@ packages:
     docs: https://pyagent.org/
     use_when: ["You want every pillar available without tracking individual package installs"]
     avoid_when: ["You only need one or two pillars — installing everything pulls in dependencies (litellm, fastapi, uvicorn, jinja2) you may not need"]
+
+  # Listed after pyagent-all because that meta-package does not install it.
+  - id: pyagent-swarm
+    pypi: pyagent-swarm
+    install: pip install pyagent-swarm
+    description: >-
+      Governed runtime for recursive agents: bounded delegation, admission,
+      budget and protocol controls.
+    docs: https://github.com/pyagent-core/pyagent/tree/main/packages/pyagent-swarm
+    cli_commands: [validate, run, agents, leases, mailboxes, budgets, tasks, runs, effects, report]
+    capabilities:
+      - id: SwarmRuntime
+        summary: Lets an agent spawn managed child tasks, with depth, descendant, permission and token-budget limits enforced by the runtime.
+        use_when: ["Agents decide at run time how many sub-agents to spawn and you need hard limits on them"]
+        avoid_when: ["The set of agents and their order is fixed in advance"]
+        tradeoffs: Execution is local and in-process; every spawn needs a registered definition and passes admission.
+      - id: EffectTracker
+        summary: Records an intent per external action so a repeated operation is not dispatched twice.
+        use_when: ["Agents trigger actions such as payments or writes that must not be repeated after a retry or restart"]
+        avoid_when: ["Every tool call is read-only"]
+        tradeoffs: An action whose outcome is unknown stays in doubt until someone resolves it explicitly.
+      - id: LeaseManager
+        summary: Worker leases with fencing tokens that reject commits from stale workers.
+        use_when: ["Several workers can pick up the same task and only the current holder may commit"]
+        avoid_when: ["A single process executes every task"]
+        tradeoffs: Workers must keep leases renewed and send their fencing token when they report results.
