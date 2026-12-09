@@ -1,0 +1,57 @@
+{
+  "agents": [
+    {
+      "backend": "native",
+      "may_spawn": [
+        "researcher"
+      ],
+      "name": "coordinator",
+      "protocol": "research-report/v1",
+      "tools": [
+        "search",
+        "fetch"
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "backend": "deepagents",
+      "may_spawn": [
+        "researcher"
+      ],
+      "name": "researcher",
+      "protocol": "research-report/v1",
+      "tools": [
+        "search",
+        "fetch"
+      ],
+      "version": "1.0.0"
+    }
+  ],
+  "api_version": "pyagent/v2alpha1",
+  "children_ownership": "structured",
+  "completion_validator": "source-reference-check/v1",
+  "limits": {
+    "deadline_seconds": 600,
+    "max_active_executions": 4,
+    "max_attempts_per_task": 2,
+    "max_depth": 3,
+    "max_descendants": 12,
+    "total_tokens": 100000
+  },
+  "swarm": {
+    "context": "isolated",
+    "mode": "managed",
+    "storage": "sqlite",
+    "storage_path": ".pyagent-swarm/runs.db"
+  },
+  "on_parent_cancel": "cancel",
+  "protocol": "research-report/v1",
+  "provider_model": "YOUR_TOOL_CAPABLE_MODEL",
+  "requires": [
+    "spawn_admission",
+    "tool_admission",
+    "usage_accounting"
+  ],
+  "version": "1.0.0",
+  "workflow": "recursive-research"
+}

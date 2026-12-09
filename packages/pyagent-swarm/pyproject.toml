@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyagent-swarm"
+version = "0.1.0"
+description = "Governed runtime for recursive agents — bounded delegation, admission, budget and protocol controls (PyAgent Swarm, Phases 0-6)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [
+    { name = "PyAgent Team", email = "team@pyagent.org" },
+]
+# Stdlib only for the Phase 1 core. pyagent-* integration is via optional
+# interfaces, not hard dependencies, to avoid circular imports.
+dependencies = []
+
+[project.optional-dependencies]
+# Deep Agents: pinned to the version the governed backend was built and
+# tested against (0.7.44, Dec 1, 2026). See BUILD_NOTES.md.
+deepagents = ["deepagents==0.7.44", "langchain-core==1.8.5"]
+# Postgres: tested with psycopg 3.3.9 against PostgreSQL 16.
+postgres = ["psycopg[binary]>=3.2,<3.4"]
+a2a = []
+mcp = []
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "types-PyYAML>=6.0",
+]
+
+[project.urls]
+Homepage = "https://pyagent.org"
+Repository = "https://github.com/pyagent-core/pyagent"
+
+[project.scripts]
+pyagent-swarm = "pyagent_swarm.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pyagent_swarm"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "TCH", "RUF"]
+ignore = ["E501"]
