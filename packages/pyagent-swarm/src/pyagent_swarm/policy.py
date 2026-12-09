@@ -11,6 +11,7 @@ Imports only :mod:`pyagent_swarm.contracts` and the standard library.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -72,6 +73,9 @@ class AllocationLedger:
     def __init__(self, run_id: str, limits: RunLimits) -> None:
         self.run_id = run_id
         self.limits = limits
+        # Spawns, completions and cancellations all touch the ledger from
+        # different threads.
+        self._lock = threading.RLock()
         self.settled_tokens: int = 0
         self.settled_cost_minor: int = 0
         self.reservations: dict[str, Reservation] = {}
@@ -81,10 +85,12 @@ class AllocationLedger:
     # -- totals ---------------------------------------------------------
 
     def reserved_tokens(self) -> int:
-        return sum(r.tokens for r in self.reservations.values())
+        with self._lock:
+            return sum(r.tokens for r in self.reservations.values())
 
     def reserved_cost_minor(self) -> int:
-        return sum(r.cost_minor for r in self.reservations.values())
+        with self._lock:
+            return sum(r.cost_minor for r in self.reservations.values())
 
     def total_tokens(self) -> int:
         """Settled + reserved tokens."""
@@ -113,16 +119,37 @@ class AllocationLedger:
 
     def record_descendant(self) -> int:
         """Record one new descendant; returns the new descendant count."""
-        self.descendant_count += 1
-        return self.descendant_count
+        with self._lock:
+            self.descendant_count += 1
+            return self.descendant_count
 
     def increment_active_executions(self) -> int:
-        self.active_executions += 1
-        return self.active_executions
+        with self._lock:
+            self.active_executions += 1
+            return self.active_executions
 
     def decrement_active_executions(self) -> int:
-        self.active_executions = max(0, self.active_executions - 1)
-        return self.active_executions
+        with self._lock:
+            self.active_executions = max(0, self.active_executions - 1)
+            return self.active_executions
+
+    def restore(
+        self,
+        settled_tokens: int,
+        settled_cost_minor: int,
+        holds: list[Reservation],
+        descendants: int,
+    ) -> None:
+        """Reload totals recorded before a restart.
+
+        Not an admission: spend that already happened is accepted even
+        past the root limits, and :meth:`reserve` refuses from then on.
+        """
+        with self._lock:
+            self.settled_tokens = settled_tokens
+            self.settled_cost_minor = settled_cost_minor
+            self.reservations = {hold.task_id: hold for hold in holds}
+            self.descendant_count = descendants
 
     # -- invariant ------------------------------------------------------
 
@@ -148,6 +175,10 @@ class AllocationLedger:
         non-positive amounts, or when the hold would break the
         invariant.
         """
+        with self._lock:
+            return self._reserve(task_id, tokens, cost_minor)
+
+    def _reserve(self, task_id: str, tokens: int, cost_minor: int) -> Reservation:
         if task_id in self.reservations:
             raise BudgetError(f"task {task_id} already has a reservation")
         if tokens < 0 or cost_minor < 0:
@@ -180,6 +211,10 @@ class AllocationLedger:
         """
         if actual_tokens < 0 or actual_cost_minor < 0:
             raise BudgetError("settled amounts must not be negative")
+        with self._lock:
+            self._settle(task_id, actual_tokens, actual_cost_minor)
+
+    def _settle(self, task_id: str, actual_tokens: int, actual_cost_minor: int) -> None:
         held = self.reservations.pop(task_id, None)
         self.settled_tokens += actual_tokens
         self.settled_cost_minor += actual_cost_minor
@@ -194,7 +229,8 @@ class AllocationLedger:
 
         No-op when the task has no reservation.
         """
-        self.reservations.pop(task_id, None)
+        with self._lock:
+            self.reservations.pop(task_id, None)
 
 
 class PolicyEngine:
@@ -289,7 +325,11 @@ class PolicyEngine:
             deadline = child_limits.deadline_seconds
         else:
             deadline = parent_limits.deadline_seconds
+        costs = [
+            c for c in (parent_limits.max_cost_minor, child_limits.max_cost_minor) if c is not None
+        ]
         return ChildLimits(
+            max_cost_minor=min(costs) if costs else None,
             max_tokens=min(parent_limits.max_tokens, child_limits.max_tokens),
             max_tool_calls=min(parent_limits.max_tool_calls, child_limits.max_tool_calls),
             max_messages=min(parent_limits.max_messages, child_limits.max_messages),

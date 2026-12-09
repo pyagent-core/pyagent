@@ -5,7 +5,10 @@ deletes (or, in dry-run mode, counts) records older than the
 configured per-collection retention period, and returns a
 :class:`RetentionReport` naming every collection and how many
 records were removed. Records that must survive a feature
-disablement are never deleted by this job: accounting receipts,
+disablement are never deleted by this job: tasks that have not
+finished (with their attempts, messages, checkpoints and run),
+effect records (they stop an operation from being repeated),
+accounting receipts,
 unresolved (``IN_DOUBT``) effect intents, and unconfirmed
 cancellations are always preserved — the job only removes records
 the policy explicitly allows it to remove.
@@ -38,13 +41,23 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from .contracts import EffectStatus, utcnow
+from .contracts import EffectStatus, TaskState, utcnow
 
 if TYPE_CHECKING:
     from .postgres_store import PostgresRunStore
     from .storage import InMemoryRunStore, RunStore, SqliteRunStore
 
 __all__ = ["RetentionJob", "RetentionPolicy", "RetentionReport"]
+
+# Only a task in one of these states is finished work that may expire.
+_FINISHED = (
+    TaskState.SUCCEEDED,
+    TaskState.FAILED,
+    TaskState.CANCELLED,
+    TaskState.TIMED_OUT,
+)
+# A literal built from the enum above, never from input.
+_FINISHED_SQL = "(" + ", ".join(f"'{state.value}'" for state in _FINISHED) + ")"
 
 
 @dataclass
@@ -170,16 +183,16 @@ class RetentionJob:
     @staticmethod
     def _pg_delete(cur: Any, table: str, cutoff: datetime, dry_run: bool) -> int:
         # created_at is stored as ISO text inside the JSONB payload.
-        cur.execute(
-            f"SELECT COUNT(*) FROM {table} WHERE (data->>'created_at') < %s",
-            (cutoff.isoformat(),),
-        )
+        unfinished = f"FROM tasks WHERE data->>'state' NOT IN {_FINISHED_SQL}"
+        keep = {
+            "tasks": f"data->>'state' IN {_FINISHED_SQL}",
+            "runs": f"id NOT IN (SELECT run_id {unfinished})",
+        }.get(table, f"task_id NOT IN (SELECT id {unfinished})")
+        where = f"(data->>'created_at') < %s AND {keep}"
+        cur.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", (cutoff.isoformat(),))
         count = int(cur.fetchone()[0])
         if not dry_run and count:
-            cur.execute(
-                f"DELETE FROM {table} WHERE (data->>'created_at') < %s",
-                (cutoff.isoformat(),),
-            )
+            cur.execute(f"DELETE FROM {table} WHERE {where}", (cutoff.isoformat(),))
         return count
 
     @staticmethod
@@ -244,16 +257,13 @@ class RetentionJob:
 
     @staticmethod
     def _sqlite_delete_created_at(conn: Any, table: str, cutoff: datetime, dry_run: bool) -> int:
+        where = f"created_at < ? AND json_extract(data, '$.state') IN {_FINISHED_SQL}"
         row = conn.execute(
-            f"SELECT COUNT(*) FROM {table} WHERE created_at < ?",
-            (cutoff.isoformat(),),
+            f"SELECT COUNT(*) FROM {table} WHERE {where}", (cutoff.isoformat(),)
         ).fetchone()
         count = int(row[0])
         if not dry_run and count:
-            conn.execute(
-                f"DELETE FROM {table} WHERE created_at < ?",
-                (cutoff.isoformat(),),
-            )
+            conn.execute(f"DELETE FROM {table} WHERE {where}", (cutoff.isoformat(),))
         return count
 
     # -- in-memory -------------------------------------------------------------
@@ -268,29 +278,22 @@ class RetentionJob:
             old_tasks = {
                 task_id
                 for task_id, task in store._tasks.items()
-                if tasks_cutoff is not None and task.created_at < tasks_cutoff
+                if tasks_cutoff is not None
+                and task.created_at < tasks_cutoff
+                and task.state in _FINISHED
             }
             report.deleted["tasks"] = len(old_tasks)
             if not dry_run:
                 for task_id in old_tasks:
                     del store._tasks[task_id]
                     store._attempts.pop(task_id, None)
-                    # Receipts are never deleted by this job (they are
-                    # accounting evidence), so they stay even when
-                    # their task is expired. IN_DOUBT effects stay too.
-                    remaining = [
-                        effect
-                        for effect in store._effects.get(task_id, [])
-                        if effect.status == EffectStatus.IN_DOUBT
-                    ]
-                    if remaining:
-                        store._effects[task_id] = remaining
-                    else:
-                        store._effects.pop(task_id, None)
+                    # Receipts (accounting evidence) and effect records
+                    # (duplicate-dispatch protection) stay when their
+                    # task is expired.
                     store._messages.pop(task_id, None)
                     store._checkpoints.pop(task_id, None)
             # Everything else is preserved by this job for the
-            # in-memory profile: receipts and IN_DOUBT effects are
+            # in-memory profile: receipts and effect records are
             # never deleted, and attempts/messages without their
             # task are kept as audit evidence.
             report.preserved["runs"] = len(store._runs)

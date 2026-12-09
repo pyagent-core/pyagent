@@ -824,7 +824,7 @@ class DeepAgentsBackend:
             return agent
         agent = create_deep_agent(
             model=self._model,
-            tools=[self._spawn_tool, *self._extra_tools],
+            tools=[self._spawn_tool, *_declared_tools(self._extra_tools, definition)],
             system_prompt=getattr(definition, "instructions", "") or "",
             subagents=[],
             permissions=self._permissions,
@@ -1088,6 +1088,18 @@ class DeepAgentsBackend:
             return
         with contextlib.suppress(Exception):
             self.on_event(event_type, run_id, task_id, dict(payload))
+
+
+def _tool_name(tool: Any) -> str:
+    if isinstance(tool, dict):
+        return str(tool.get("name", ""))
+    return str(getattr(tool, "name", None) or getattr(tool, "__name__", ""))
+
+
+def _declared_tools(tools: list[Any], definition: AgentDefinition) -> list[Any]:
+    """The backend tools this definition declares; admission checked only those."""
+    declared = set(definition.tools)
+    return [tool for tool in tools if _tool_name(tool) in declared]
 
 
 def _urls_in_text(text: str) -> list[str]:

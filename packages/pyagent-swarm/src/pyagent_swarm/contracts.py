@@ -351,6 +351,8 @@ class ChildLimits:
     max_messages: int = 50
     max_attempts: int = 2
     deadline_seconds: int | None = None
+    #: Cost cap in minor units; reserved at admission when set.
+    max_cost_minor: int | None = None
 
 
 @dataclass
@@ -387,6 +389,9 @@ class Task:
     depth: int = 0
     owner: str = ""
     idempotency_key: str | None = None
+    #: The admitted limits, kept so a restart can rebuild the ledger.
+    max_tokens: int = 0
+    max_cost_minor: int | None = None
     created_at: datetime = field(default_factory=utcnow)
 
 

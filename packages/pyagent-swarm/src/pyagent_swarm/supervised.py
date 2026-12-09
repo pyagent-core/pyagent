@@ -147,15 +147,15 @@ class GatewayCredentialBroker:
             if secret is None:
                 raise SwarmError(f"unknown credential {handle.name}")
             self._calls.append({"credential_id": handle.credential_id, "name": handle.name})
-        result = operation(secret, payload)
-        if isinstance(result, str) and secret in result:
-            return result.replace(secret, "[REDACTED]")
-        if isinstance(result, dict):
-            return {
-                key: ("[REDACTED]" if isinstance(value, str) and secret in value else value)
-                for key, value in result.items()
-            }
-        return result
+        try:
+            result = operation(secret, payload)
+        except Exception as exc:
+            if secret and secret in f"{exc} {exc!r}":
+                # ``from None``: the original traceback would carry the secret.
+                message = str(exc).replace(secret, "[REDACTED]")
+                raise SwarmError(f"credentialed call {handle.name} failed: {message}") from None
+            raise
+        return _redact(result, secret)
 
     def call_log(self) -> list[dict[str, str]]:
         """Brokered calls made, in order (ids and names only)."""
@@ -165,6 +165,28 @@ class GatewayCredentialBroker:
 
 # Backwards-friendly alias used by the runbook and docs.
 CredentialBroker = GatewayCredentialBroker
+
+
+def _redact(value: Any, secret: str) -> Any:
+    """Remove ``secret`` from ``value`` at any depth.
+
+    Containers are rebuilt. Any other object whose ``repr`` shows the
+    secret is replaced whole.
+    """
+    if not secret:
+        return value
+    if isinstance(value, str):
+        return value.replace(secret, "[REDACTED]")
+    if isinstance(value, (bytes, bytearray)):
+        return type(value)(value.replace(secret.encode(), b"[REDACTED]"))
+    if isinstance(value, dict):
+        return {_redact(k, secret): _redact(v, secret) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        items = [_redact(item, secret) for item in value]
+        for kind in (list, tuple, set, frozenset):
+            if isinstance(value, kind):
+                return kind(items)
+    return "[REDACTED]" if secret in repr(value) else value
 
 
 # Host variables a worker may see. Everything else, secrets included, stays out.

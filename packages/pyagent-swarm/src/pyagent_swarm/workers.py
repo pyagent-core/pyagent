@@ -61,7 +61,7 @@ import random
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .contracts import (
     AttemptState,
@@ -142,6 +142,18 @@ class LeaseStore(Protocol):
         """
         ...
 
+    def update_held(
+        self, lease: Lease, now: datetime | None = None, *, expired: bool = False
+    ) -> bool:
+        """Atomically write ``lease`` over the same held lease.
+
+        Applies only while the stored lease is ``held`` by the same
+        worker with the same fencing token and, when ``now`` is given,
+        its expiry state at ``now`` equals ``expired``. Returns whether
+        it was written.
+        """
+        ...
+
     def list_for_worker(self, worker_id: str) -> list[Lease]: ...
 
     def list_expired(self, now: datetime) -> list[Lease]: ...
@@ -184,6 +196,22 @@ class InMemoryLeaseStore:
             lease = Lease(task_id, worker_id, lease_token, fencing, expires_at)
             self.save(lease)
             return lease
+
+    def update_held(
+        self, lease: Lease, now: datetime | None = None, *, expired: bool = False
+    ) -> bool:
+        with self._lock:
+            current = self.load(lease.task_id)
+            if (
+                current is None
+                or current.state != "held"
+                or current.worker_id != lease.worker_id
+                or current.fencing_token != lease.fencing_token
+                or (now is not None and current.is_expired(now) != expired)
+            ):
+                return False
+            self.save(lease)
+            return True
 
     def list_for_worker(self, worker_id: str) -> list[Lease]:
         with self._lock:
@@ -284,6 +312,29 @@ class PostgresLeaseStore:
         if row is None:
             return None
         return Lease(task_id, worker_id, lease_token, int(row[0]), expires_at)
+
+    def update_held(
+        self, lease: Lease, now: datetime | None = None, *, expired: bool = False
+    ) -> bool:
+        sql = (
+            "UPDATE leases SET lease_token = %s, expires_at = %s, state = %s, "
+            "updated_at = now() "
+            "WHERE task_id = %s AND worker_id = %s AND fencing_token = %s AND state = 'held'"
+        )
+        params: list[Any] = [
+            lease.lease_token,
+            lease.expires_at,
+            lease.state,
+            lease.task_id,
+            lease.worker_id,
+            lease.fencing_token,
+        ]
+        if now is not None:
+            sql += " AND expires_at <= %s" if expired else " AND expires_at > %s"
+            params.append(now)
+        with self._store.lock, self._store.transaction() as cur:
+            cur.execute(sql, params)
+            return bool(cur.rowcount == 1)
 
     def list_for_worker(self, worker_id: str) -> list[Lease]:
         with self._store.lock, self._store.conn.cursor() as cur:
@@ -480,7 +531,8 @@ class LeaseManager:
 
         Raises :class:`FencedError` when the stored lease has a
         different token (the lease was replaced) or a different
-        owner, and :class:`SwarmError` when it already expired.
+        owner, and :class:`SwarmError` when it already expired or is
+        no longer held.
         """
         moment = now if now is not None else utcnow()
         current = self._leases.load(lease.task_id)
@@ -495,6 +547,8 @@ class LeaseManager:
             )
         if current.is_expired(moment):
             raise SwarmError(f"lease for task {lease.task_id} already expired")
+        if current.state != "held":
+            raise SwarmError(f"lease for task {lease.task_id} is {current.state}")
         renewed = Lease(
             task_id=lease.task_id,
             worker_id=lease.worker_id,
@@ -502,7 +556,11 @@ class LeaseManager:
             fencing_token=lease.fencing_token,
             expires_at=moment + timedelta(seconds=ttl_seconds),
         )
-        self._leases.save(renewed)
+        if not self._leases.update_held(renewed, moment):
+            raise FencedError(
+                f"lease for task {lease.task_id} changed while renewing; "
+                f"token {lease.fencing_token} is stale"
+            )
         return renewed
 
     def release(self, lease: Lease) -> None:
@@ -515,13 +573,14 @@ class LeaseManager:
         current = self._leases.load(lease.task_id)
         if current is None or current.fencing_token != lease.fencing_token:
             return
-        self._leases.save(
+        # Written only if still held under this token; otherwise a no-op.
+        self._leases.update_held(
             Lease(
-                task_id=lease.task_id,
-                worker_id=lease.worker_id,
-                lease_token=lease.lease_token,
-                fencing_token=lease.fencing_token,
-                expires_at=lease.expires_at,
+                task_id=current.task_id,
+                worker_id=current.worker_id,
+                lease_token=current.lease_token,
+                fencing_token=current.fencing_token,
+                expires_at=current.expires_at,
                 state="released",
             )
         )
@@ -535,18 +594,20 @@ class LeaseManager:
         the attempt record itself says it is fenced.
         """
         moment = now if now is not None else utcnow()
-        expired = self._leases.list_expired(moment)
-        for lease in expired:
-            self._leases.save(
-                Lease(
-                    task_id=lease.task_id,
-                    worker_id=lease.worker_id,
-                    lease_token=lease.lease_token,
-                    fencing_token=lease.fencing_token,
-                    expires_at=lease.expires_at,
-                    state="expired",
-                )
+        expired: list[Lease] = []
+        for lease in self._leases.list_expired(moment):
+            marked = Lease(
+                task_id=lease.task_id,
+                worker_id=lease.worker_id,
+                lease_token=lease.lease_token,
+                fencing_token=lease.fencing_token,
+                expires_at=lease.expires_at,
+                state="expired",
             )
+            # Skip one renewed or re-acquired since it was listed.
+            if not self._leases.update_held(marked, moment, expired=True):
+                continue
+            expired.append(lease)
             for attempt in self._store.get_attempts(lease.task_id):
                 if attempt.state == AttemptState.RUNNING and (
                     attempt.fencing_token == str(lease.fencing_token)

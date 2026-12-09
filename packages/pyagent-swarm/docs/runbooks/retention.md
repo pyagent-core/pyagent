@@ -11,13 +11,13 @@ the audit record of the run.
 
 | Collection | Retention | Notes |
 |---|---|---|
-| runs, tasks | 90 days | Expired tasks are deleted with their attempts, messages, checkpoints. |
+| runs, tasks | 90 days | Only finished tasks expire, with their attempts, messages, checkpoints. Unfinished tasks and their records are kept. |
 | attempts | 90 days | Attempts have no `created_at` in Postgres JSONB, so they are preserved there; they are deleted with their task in the in-memory profile. |
 | receipts | never deleted | Accounting evidence survives retention, always. |
 | messages | 30 days | |
 | checkpoints | 30 days | |
 | outbox (dispatched) | 7 days | Pending (undispatched) outbox messages are never deleted — they are undelivered work. |
-| effects `IN_DOUBT` | never deleted | Unresolved effects are preserved whatever the policy says. |
+| effects | never deleted | They stop an operation from being dispatched twice; unresolved (`IN_DOUBT`) ones are counted in the report. |
 | cancellations (unconfirmed) | never deleted | Unconfirmed cancellations are preserved whatever the policy says. |
 
 ## Procedure

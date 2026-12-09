@@ -7,7 +7,8 @@ Phases 0–6 (all phases implemented).
 ## What it is
 
 PyAgent Swarm lets one agent spawn another agent as a managed child task,
-with the runtime — not the agent — enforcing:
+with the runtime — not the agent — enforcing (the run deadline cancels
+cooperatively: a handler already running is not killed):
 
 - **Admission** — depth, descendant count, deadlines, and permissions
   (a child may only use tools its parent holds).
@@ -18,9 +19,10 @@ with the runtime — not the agent — enforcing:
   and at least one source).
 - **Lifecycle** — tasks move through `TaskLifecycle` with fencing tokens
   and version checks; cancellation propagates to owned descendants.
-- **Idempotency** — reusing an idempotency key with the same input
-  returns the existing handle; a different input raises
-  `IdempotencyConflict`.
+- **Idempotency** — a parent reusing a key with the same definition and
+  input gets the existing handle; anything else under that key raises
+  `IdempotencyConflict`. Keys and budgets are rebuilt from the store
+  after a restart.
 
 Phase 1 execution is **local-only**: the native in-process backend
 with registered Python handlers or a mock model driver. Deep Agents

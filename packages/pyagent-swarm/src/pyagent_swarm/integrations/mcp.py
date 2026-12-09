@@ -299,10 +299,14 @@ class MCPGateway:
                         self._responses.put(held)
                     error = candidate.get("error")
                     if isinstance(error, dict):
-                        raise MCPError(f"MCP error {error.get('code')}: {error.get('message', '')}")
+                        raise MCPError(
+                            self._scrub(
+                                f"MCP error {error.get('code')}: {error.get('message', '')}"
+                            )
+                        )
                     result = candidate.get("result")
                     if not isinstance(result, dict):
-                        raise MCPError(f"unexpected MCP result: {candidate!r}")
+                        raise MCPError(self._scrub(f"unexpected MCP result: {candidate!r}"))
                     return result
                 # A notification or a response to another request: hold
                 # it for the next waiter instead of dropping it.
@@ -422,13 +426,14 @@ class MCPGateway:
             if isinstance(v, str) and v
         }
         if isinstance(value, dict):
-            return {k: self._scrub(v) for k, v in value.items()}
+            return {self._scrub(k): self._scrub(v) for k, v in value.items()}
         if isinstance(value, list):
             return [self._scrub(v) for v in value]
         if isinstance(value, str) and value in secrets:
             return "[redacted]"
         if isinstance(value, str):
-            for secret in secrets:
+            # Longest first, so a secret containing another is removed whole.
+            for secret in sorted(secrets, key=len, reverse=True):
                 if secret in value:
                     value = value.replace(secret, "[redacted]")
             return value

@@ -48,7 +48,11 @@ with HMAC-SHA256 over `METHOD SP path` plus the exact request body
 any other work. An unsigned or wrongly signed request is rejected
 with HTTP 401 and creates no registration, task, or subscription.
 Registration returns a registration id and a lease expiry
-(`lease_seconds`, default 3600). There is no unauthenticated
+(`lease_seconds`, default 3600). Every JSON-RPC call must name a
+live registration in the `X-A2A-Registration` header; a missing,
+unknown or expired one is refused with JSON-RPC error -32003.
+`RemoteAgentClient` registers and renews on its own; any other client
+has to do both. There is no unauthenticated
 first-contact path: a client constructed without a secret (or without
 a base URL) is unconfigured, and `delegate()` refuses with
 `A2A_UNSUPPORTED`, exactly as the Phase 1 stub did.

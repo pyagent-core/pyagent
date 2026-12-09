@@ -367,7 +367,7 @@ def test_cancellation_fencing_proof_confirms() -> None:
 
 def test_retention_job_deletes_expired_tasks_and_preserves_receipts() -> None:
     store = InMemoryRunStore()
-    old = _task("task_old")
+    old = _task("task_old", state=TaskState.SUCCEEDED)
     old.created_at = utcnow() - timedelta(days=100)
     store.save_task(old)
     store.save_task(_task("task_new"))
@@ -388,7 +388,7 @@ def test_retention_job_keeps_in_doubt_effects() -> None:
     from pyagent_swarm.contracts import EffectIntent, EffectStatus
 
     store = InMemoryRunStore()
-    old = _task("task_old")
+    old = _task("task_old", state=TaskState.SUCCEEDED)
     old.created_at = utcnow() - timedelta(days=100)
     store.save_task(old)
     store.save_effect(

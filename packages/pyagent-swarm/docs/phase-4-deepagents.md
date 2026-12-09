@@ -82,7 +82,7 @@ DeepAgentsBackend(
     native_backend=None,        # fallback for non-deepagents definitions
     on_event=None,              # (event_type, run_id, task_id, payload); pass EventBus.emit
     is_cancelled=None,          # (task_id) -> bool
-    tools=None,                 # extra host-admitted tools
+    tools=None,                 # extra tools, given only to definitions that declare them
     max_model_calls=50,
     max_tool_calls=25,
     max_child_tokens=5000,
@@ -291,10 +291,10 @@ results.
   default subagent disabled for those agents.
 - **Definition tools are not materialised.** A definition's declared
   `tools` are permission names, not tool implementations: the agent
-  sees `swarm_spawn`, the read-only filesystem tools, and any
-  host-provided `tools=` passed to the constructor. A definition
-  declaring e.g. `search` gets no such tool unless the host provides
-  one.
+  sees `swarm_spawn`, the read-only filesystem tools, and those
+  host-provided `tools=` whose names the definition declares. A
+  definition declaring e.g. `search` gets no such tool unless the
+  host provides one named `search`.
 - **Fake-model resume quirk.** Resuming a thread replays canned
   responses in order; a resumed run that replays a byte-identical
   tool call already executed in that thread is de-duplicated by the

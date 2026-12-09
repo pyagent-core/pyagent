@@ -85,7 +85,7 @@ from pyagent_swarm.contracts import (
     utcnow,
 )
 from pyagent_swarm.messaging import Event, EventBus, MailboxRouter
-from pyagent_swarm.policy import AllocationLedger, PolicyEngine, RegistrationChecker
+from pyagent_swarm.policy import AllocationLedger, PolicyEngine, RegistrationChecker, Reservation
 from pyagent_swarm.protocols import (
     TaskLifecycle,
     research_report_v1,
@@ -425,12 +425,23 @@ class SwarmRuntime:
         self._results: dict[str, TaskResult] = {}
         self._summaries: dict[str, str] = {}
         self._cancelled: set[str] = set()
+        self._executing: set[str] = set()
         self._wait_graph: dict[str, set[str]] = {}
         self._run_idempotency: dict[str, str] = {}
-        self._spawn_idempotency: dict[tuple[str, str], str] = {}
-        self._spawn_digests: dict[tuple[str, str], str] = {}
+        # Keyed by (run, parent task, key), so one parent's key never
+        # returns another parent's child.
+        self._spawn_idempotency: dict[tuple[str, str, str], str] = {}
+        self._spawn_digests: dict[tuple[str, str, str], tuple[str, str]] = {}
         self._workflows: dict[str, str] = {}
         self._lock = threading.RLock()
+        # A backend that polls for cancellation and was given no poller
+        # polls this runtime.
+        if getattr(self.backend, "is_cancelled", False) is None:
+            setattr(self.backend, "is_cancelled", self.is_cancelled)  # noqa: B010
+
+    def is_cancelled(self, task_id: str) -> bool:
+        """True once cancellation of ``task_id`` has been requested."""
+        return task_id in self._cancelled
 
     # -- definitions -----------------------------------------------------
 
@@ -473,12 +484,12 @@ class SwarmRuntime:
         """Create a run and its ADMITTED root task.
 
         Reusing an ``idempotency_key`` returns the existing run instead of
-        creating a duplicate.
+        creating a duplicate, including a run stored before a restart.
         """
         if idempotency_key is not None:
-            existing_id = self._run_idempotency.get(idempotency_key)
-            if existing_id is not None and existing_id in self._runs:
-                return self._runs[existing_id]
+            existing = self._run_for_key(idempotency_key)
+            if existing is not None:
+                return existing
         run_limits = limits if limits is not None else self.limits
         run = Run(
             id=new_id("run"),
@@ -503,6 +514,7 @@ class SwarmRuntime:
             depth=0,
             owner=principal or self.principal,
             idempotency_key=idempotency_key,
+            max_tokens=run_limits.total_tokens,
         )
         run.root_task_id = root.id
         self.store.save_run(run)
@@ -544,8 +556,80 @@ class SwarmRuntime:
         except Exception:
             run = None
         if run is not None:
-            self._runs[run_id] = run
+            # A failure here must surface: a run without its ledger would
+            # be a run without a budget.
+            self._restore_run(run)
+            return self._runs[run_id]
         return run
+
+    def _run_for_key(self, idempotency_key: str) -> Run | None:
+        existing_id = self._run_idempotency.get(idempotency_key)
+        if existing_id is not None:
+            return self.get_run(existing_id)
+        for run in self.store.list_runs():
+            if run.tenant != self.tenant or run.id in self._runs or not run.root_task_id:
+                continue
+            root = self.store.get_task(run.root_task_id)
+            if root is not None and root.idempotency_key == idempotency_key:
+                return self.get_run(run.id)
+        return None
+
+    def _restore_run(self, run: Run) -> None:
+        """Rebuild a stored run's budget, tree and idempotency keys.
+
+        Receipts give the settled spend. A task that never finished keeps
+        its reservation until it is cancelled.
+        """
+        with self._lock:
+            if run.id in self._runs:
+                return
+            tasks = self.store.list_tasks(run.id)
+            settled_tokens = 0
+            settled_cost = 0
+            holds: list[Reservation] = []
+            for task in tasks:
+                receipts = self.store.get_receipts(task.id)
+                settled_tokens += sum(r.input_tokens + r.output_tokens for r in receipts)
+                settled_cost += sum(r.price_minor for r in receipts)
+                self._tasks[task.id] = task
+                self.mailbox_router.register_task(task.id, task.parent_id)
+                is_root = task.parent_id is None
+                self._task_limits[task.id] = ChildLimits(
+                    max_tokens=task.max_tokens or run.limits.total_tokens,
+                    max_cost_minor=task.max_cost_minor,
+                    deadline_seconds=run.limits.deadline_seconds if is_root else None,
+                )
+                if task.state == TaskState.CANCELLED:
+                    self._cancelled.add(task.id)
+                if task.state in _TERMINAL_STATES:
+                    summary = summarize_result(task.result or {})
+                    self._results[task.id] = TaskResult(
+                        task_id=task.id,
+                        status=task.state,
+                        summary=summary["summary"],
+                        sources=summary["sources"],
+                        output=task.result or {},
+                        usage_receipt_ids=[r.id for r in receipts],
+                    )
+                    self._summaries[task.id] = summary["summary"]
+                if is_root:
+                    self._granted[task.id] = _SESSION_AUTHORITY
+                    if task.idempotency_key is not None:
+                        self._run_idempotency[task.idempotency_key] = run.id
+                    continue
+                self._children.setdefault(str(task.parent_id), set()).add(task.id)
+                if task.state not in _TERMINAL_STATES:
+                    holds.append(Reservation(task.id, task.max_tokens, task.max_cost_minor or 0))
+                if task.idempotency_key is not None:
+                    key = (run.id, str(task.parent_id), task.idempotency_key)
+                    self._spawn_idempotency[key] = task.id
+                    self._spawn_digests[key] = (task.definition, task.input_digest)
+            ledger = AllocationLedger(run.id, run.limits)
+            descendants = sum(1 for t in tasks if t.parent_id is not None)
+            ledger.restore(settled_tokens, settled_cost, holds, descendants)
+            self._ledgers[run.id] = ledger
+            self._policies[run.id] = PolicyEngine(ledger, registry=self._registry)
+            self._runs[run.id] = run
 
     def session_for(self, task: Task) -> SwarmSession:
         """Bind a SwarmSession to a task with the standard authority set."""
@@ -558,8 +642,10 @@ class SwarmRuntime:
 
         Creates the run, then executes the root task with the registered
         ``coordinator`` definition when present, else with the default root
-        handler (``{"summary": str(input), "sources": []}``). Waits for
-        completion up to the run's ``deadline_seconds``.
+        handler (``{"summary": str(input), "sources": []}``). Waits until
+        the run's deadline; at the deadline the whole run is cancelled.
+        Raises :class:`SwarmError` for a run that a restart interrupted
+        mid-execution, rather than executing it a second time.
         """
         run = self.create_run(input, idempotency_key=idempotency_key)
         self._workflows[run.id] = workflow
@@ -567,37 +653,47 @@ class SwarmRuntime:
         if root is None:
             raise SwarmError(f"run {run.id} has no root task")
         with self._lock:
-            existing_future = self._futures.get(root.id)
+            root = self._tasks.get(root.id, root)
             existing_result = self._results.get(root.id)
-        if existing_result is not None and root.state in _TERMINAL_STATES:
-            return existing_result
-        if existing_future is not None:
-            future = existing_future
-        else:
-            coordinator = self._find_definition("coordinator")
-            task_spec = TaskSpec(
-                input=input,
-                protocol=_DEFAULT_PROTOCOL,
-                definition=_definition_id(coordinator) if coordinator else _ROOT_DEFINITION_ID,
-            )
-            future = self._executor.submit(
-                root.id, self._execute_task, root, coordinator, task_spec
-            )
-            with self._lock:
+            if existing_result is not None and root.state in _TERMINAL_STATES:
+                return existing_result
+            future = self._futures.get(root.id)
+            if future is None:
+                if root.state != TaskState.ADMITTED:
+                    raise SwarmError(
+                        f"run {run.id} was interrupted with its root task "
+                        f"{root.state.value}; reconcile or cancel it before running it again"
+                    )
+                coordinator = self._find_definition("coordinator")
+                task_spec = TaskSpec(
+                    input=input,
+                    protocol=_DEFAULT_PROTOCOL,
+                    definition=_definition_id(coordinator) if coordinator else _ROOT_DEFINITION_ID,
+                )
+                future = self._executor.submit(
+                    root.id, self._execute_task, root, coordinator, task_spec
+                )
                 self._futures[root.id] = future
-        deadline = getattr(getattr(run, "limits", None), "deadline_seconds", None)
+        remaining = max(0.0, (run.deadline - utcnow()).total_seconds()) if run.deadline else None
         try:
-            return future.result(timeout=deadline)
+            return future.result(timeout=remaining)
         except TimeoutError:
+            # Cancellation is cooperative: a handler already running is not
+            # killed, but nothing new starts and its result is discarded.
+            self.cancel_task(root.id, "run deadline exceeded")
             return TaskResult(
                 task_id=root.id,
                 status=TaskState.FAILED,
-                summary=f"run deadline exceeded after {deadline}s "
-                "(execution continues in the background)",
+                summary=f"run deadline exceeded after {run.limits.deadline_seconds}s; "
+                "the run was cancelled",
                 sources=[],
                 output={},
                 usage_receipt_ids=[],
             )
+
+    @staticmethod
+    def _past_deadline(run: Run | None) -> bool:
+        return run is not None and run.deadline is not None and utcnow() >= run.deadline
 
     # -- construction from specs ------------------------------------------
 
@@ -710,7 +806,12 @@ class SwarmRuntime:
 
         native = runtime.backend if isinstance(runtime.backend, NativeBackend) else None
         try:
-            runtime.backend = DeepAgentsBackend(model, delegate=delegate, native_backend=native)
+            runtime.backend = DeepAgentsBackend(
+                model,
+                delegate=delegate,
+                native_backend=native,
+                is_cancelled=runtime.is_cancelled,
+            )
         except UnsupportedCapabilityError:
             return False
         return True
@@ -720,7 +821,9 @@ class SwarmRuntime:
         """Use the plan's storage path; else an in-memory store.
 
         A Postgres DSN selects PostgresRunStore (Phase 3); any other
-        path is a SQLite file path.
+        path is a SQLite file path. A store that cannot be opened raises
+        :class:`SwarmError`: falling back to memory would silently drop
+        durability.
         """
         path = getattr(plan, "storage_path", None)
         if not path or path == ":memory:":
@@ -734,15 +837,18 @@ class SwarmRuntime:
                 # this change); the cast records that structural match
                 # and is erased at runtime.
                 return cast("RunStore", PostgresRunStore(path))
-            except Exception:
-                return InMemoryRunStore()
+            except Exception as exc:
+                # The DSN may carry a password, so it is not repeated here.
+                raise SwarmError(
+                    f"could not open the plan's Postgres store: {type(exc).__name__}"
+                ) from exc
         try:
             parent = Path(path).parent
             if str(parent) not in ("", "."):
                 parent.mkdir(parents=True, exist_ok=True)
             return SqliteRunStore(path)
-        except Exception:
-            return InMemoryRunStore()
+        except Exception as exc:
+            raise SwarmError(f"could not open the plan's SQLite store {path!r}: {exc}") from exc
 
     @classmethod
     def from_blueprint(
@@ -790,13 +896,14 @@ class SwarmRuntime:
     ) -> TaskHandle:
         """Admit and dispatch one child task; the ONLY admission path.
 
-        Steps: (a) idempotency — a repeated key with the same input digest
-        returns the existing handle, a different digest raises
-        :class:`IdempotencyConflict`; the definition must equal the
-        registered one with the same id; (b) permission check — the child's
-        declared tools must be a subset of the parent's granted
-        permissions — then policy admission (depth, descendants, limits,
-        deadline), with requested limits capped to the parent's; (c)
+        Steps: (a) idempotency — a key repeated by the same parent with the
+        same definition and input returns the existing handle, anything
+        else under that key raises :class:`IdempotencyConflict`; the
+        definition must equal the registered one with the same id;
+        (b) permission check — the child's declared tools must be a
+        subset of the parent's granted permissions — then policy
+        admission (depth, descendants, limits, deadline), with requested
+        limits capped to the parent's; (c)
         ledger reservation; (d) task commit + ``swarm.task.created``;
         (e) dispatch to the worker pool and return the handle immediately.
         On any admission failure nothing is created and no reservation
@@ -805,12 +912,6 @@ class SwarmRuntime:
         run = self.get_run(parent_task.run_id)
         if run is None:
             raise AdmissionError(f"unknown run {parent_task.run_id}")
-        current_parent = self._tasks.get(parent_task.id, parent_task)
-        if current_parent.state in _TERMINAL_STATES:
-            raise AdmissionError(
-                f"cannot spawn from terminal parent task {parent_task.id} "
-                f"(state {current_parent.state.value})"
-            )
         # The handler is chosen by id, so permissions must be checked against
         # the registered definition, never a caller-built look-alike.
         definition_id = _definition_id(definition)
@@ -822,22 +923,37 @@ class SwarmRuntime:
         digest = _digest(getattr(task_spec, "input", None))
         task_id = new_id("task")
         with self._lock:
+            # Checked under the lock cancel_task takes, so a child is either
+            # refused here or seen by the cancellation.
+            current_parent = self._tasks.get(parent_task.id, parent_task)
+            if parent_task.id in self._cancelled or current_parent.state in _TERMINAL_STATES:
+                state = (
+                    TaskState.CANCELLED
+                    if parent_task.id in self._cancelled
+                    else current_parent.state
+                )
+                raise AdmissionError(
+                    f"cannot spawn from terminal parent task {parent_task.id} (state {state.value})"
+                )
             if idempotency_key is not None:
-                key = (parent_task.run_id, idempotency_key)
+                key = (parent_task.run_id, parent_task.id, idempotency_key)
                 existing_id = self._spawn_idempotency.get(key)
                 if existing_id is not None:
                     existing = self._tasks.get(existing_id)
                     if existing is not None:
-                        if self._spawn_digests.get(key) != digest:
+                        if self._spawn_digests.get(key) != (definition_id, digest):
                             raise IdempotencyConflict(
                                 existing_id,
-                                f"idempotency key {idempotency_key!r} reused with different input",
+                                f"idempotency key {idempotency_key!r} reused with "
+                                "a different definition or input",
                             )
                         return TaskHandle(
                             task_id=existing.id,
                             run_id=existing.run_id,
                             tenant=self.tenant,
                         )
+            if self._past_deadline(run):
+                raise AdmissionError(f"run {run.id} is past its deadline")
             parent_limits = self._task_limits.get(parent_task.id) or ChildLimits(
                 max_tokens=run.limits.total_tokens,
                 deadline_seconds=run.limits.deadline_seconds,
@@ -861,7 +977,7 @@ class SwarmRuntime:
                 parent_deadline_seconds=parent_limits.deadline_seconds,
             )
             # (c) ledger reservation.
-            ledger.reserve(task_id, capped.max_tokens, 0)
+            ledger.reserve(task_id, capped.max_tokens, capped.max_cost_minor or 0)
             # (d) commit the task.
             if not getattr(task_spec, "definition", None):
                 task_spec.definition = definition_id
@@ -877,6 +993,8 @@ class SwarmRuntime:
                 depth=current_parent.depth + 1,
                 owner=parent_task.id,
                 idempotency_key=idempotency_key,
+                max_tokens=capped.max_tokens,
+                max_cost_minor=capped.max_cost_minor,
             )
             try:
                 self.store.save_task(task)
@@ -892,9 +1010,9 @@ class SwarmRuntime:
             self.mailbox_router.register_task(task.id, parent_task.id)
             ledger.record_descendant()
             if idempotency_key is not None:
-                key = (parent_task.run_id, idempotency_key)
+                key = (parent_task.run_id, parent_task.id, idempotency_key)
                 self._spawn_idempotency[key] = task.id
-                self._spawn_digests[key] = digest
+                self._spawn_digests[key] = (definition_id, digest)
         self._emit(
             "swarm.task.created",
             run.id,
@@ -938,6 +1056,7 @@ class SwarmRuntime:
     ) -> TaskResult:
         if task.id in self._cancelled:
             return self._finish_cancelled(task)
+        run = self.get_run(task.run_id)
         if definition is not None:
             self._task_definition[task.id] = definition
         attempt = TaskAttempt(
@@ -948,8 +1067,18 @@ class SwarmRuntime:
             fencing_token=new_id("fence"),
             state=AttemptState.RUNNING,
         )
-        self.store.save_attempt(attempt)
-        task = self._transition(task, TaskState.RUNNING, fencing_token=attempt.fencing_token)
+        with self._lock:
+            # Atomic with cancel_task: either it sees this task executing
+            # and leaves the reservation to us, or we see the cancellation.
+            cancelled = task.id in self._cancelled
+            if not cancelled:
+                self.store.save_attempt(attempt)
+                task = self._transition(
+                    task, TaskState.RUNNING, fencing_token=attempt.fencing_token
+                )
+                self._executing.add(task.id)
+        if cancelled:  # finished outside the lock: it emits an event
+            return self._finish_cancelled(task)
         ledger = self._ledgers.get(task.run_id)
         if ledger is not None:
             ledger.increment_active_executions()
@@ -957,7 +1086,9 @@ class SwarmRuntime:
         usage = _zero_usage()
         error: str | None = None
         try:
-            if definition is None:
+            if self._past_deadline(run):
+                error = "run deadline exceeded before the task started"
+            elif definition is None:
                 # Default root handler (host stub, not an agent result):
                 # accepted as-is, so it is not protocol-validated.
                 output = _default_root_output(getattr(task_spec, "input", None))
@@ -975,6 +1106,8 @@ class SwarmRuntime:
                 handler_error = output.get("error")
                 if handler_error:
                     error = str(handler_error)
+                elif self._past_deadline(run):
+                    error = "run deadline exceeded"
             if task.id in self._cancelled:
                 attempt.state = AttemptState.CANCELLED
                 self.store.save_attempt(attempt)
@@ -1234,20 +1367,25 @@ class SwarmRuntime:
 
         Cancelling a terminal task is a no-op returning the task. Running
         workers are cancelled cooperatively: the cancellation is recorded,
-        the ledger reservation is released, and the worker keeps the
-        CANCELLED state when its backend call returns.
+        the worker keeps the CANCELLED state when its backend call returns,
+        and its reservation is held until it reports what it used.
         """
         task = self.get_task(task_id)
         if task is None:
             raise SwarmError(f"unknown task {task_id}")
+        self.get_run(task.run_id)  # restores the tree and ledger after a restart
+        task = self.get_task(task_id) or task
         if task.state in _TERMINAL_STATES:
             return task
-        for child_id in list(self._children.get(task_id, ())):
+        with self._lock:
+            # Marked before listing children: no spawn can slip in between.
+            self._cancelled.add(task_id)
+            children = list(self._children.get(task_id, ()))
+        for child_id in children:
             with contextlib.suppress(SwarmError):
                 self.cancel_task(child_id, reason)
         with self._lock:
             future = self._futures.get(task_id)
-            self._cancelled.add(task_id)
             self._results[task_id] = TaskResult(
                 task_id=task.id,
                 status=TaskState.CANCELLED,
@@ -1258,17 +1396,19 @@ class SwarmRuntime:
             )
         if future is not None:
             future.cancel()
-        ledger = self._ledgers.get(task.run_id)
-        if ledger is not None:
-            ledger.release(task_id)
-        try:
-            task = self._transition(task, TaskState.CANCELLED, fencing_token=new_id("fence"))
-        except ProtocolError:
-            current = self._tasks.get(task_id)
-            if current is not None and current.state in _TERMINAL_STATES:
-                task = current
-            else:
-                raise
+        with self._lock:
+            ledger = self._ledgers.get(task.run_id)
+            if ledger is not None and task_id not in self._executing:
+                ledger.release(task_id)
+            task = self._tasks.get(task_id, task)
+            try:
+                task = self._transition(task, TaskState.CANCELLED, fencing_token=new_id("fence"))
+            except ProtocolError:
+                current = self._tasks.get(task_id)
+                if current is not None and current.state in _TERMINAL_STATES:
+                    task = current
+                else:
+                    raise
         self._emit(
             "swarm.task.cancelled",
             task.run_id,
@@ -1375,12 +1515,19 @@ class SwarmRuntime:
         limits = self._task_limits.get(task.id)
         if limits is not None and tokens > limits.max_tokens:
             error = f"task token budget exceeded: used {tokens} > max_tokens {limits.max_tokens}"
-        ledger = self._ledgers.get(task.run_id)
-        if ledger is not None:
-            try:
-                ledger.settle(task.id, tokens, usage["price_minor"])
-            except BudgetError as exc:
-                error = str(exc)
+        cost = usage["price_minor"]
+        cap = limits.max_cost_minor if limits is not None else None
+        if cap is not None and cost > cap:
+            error = f"task cost budget exceeded: used {cost} > max_cost_minor {cap}"
+        with self._lock:
+            # Together, so a cancellation cannot release the hold in between.
+            self._executing.discard(task.id)
+            ledger = self._ledgers.get(task.run_id)
+            if ledger is not None:
+                try:
+                    ledger.settle(task.id, tokens, usage["price_minor"])
+                except BudgetError as exc:
+                    error = str(exc)
         return error
 
     def _emit(self, event_type: str, run_id: str, task_id: str, payload: dict[str, Any]) -> None:

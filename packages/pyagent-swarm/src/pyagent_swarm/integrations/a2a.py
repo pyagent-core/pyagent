@@ -143,6 +143,10 @@ class A2AVersionMismatchError(A2AError):
         )
 
 
+class _LeaseRefusedError(A2AError):
+    """The server refused a call for want of a live registration."""
+
+
 def _canonical_json(payload: Any) -> bytes:
     """Canonical JSON bytes: sorted keys, compact separators."""
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -273,6 +277,10 @@ class CancellationResult:
 # ---------------------------------------------------------------------------
 
 
+#: JSON-RPC error code for a missing, unknown or expired registration.
+_LEASE_ERROR = -32003
+
+
 class _RemoteTaskRecord:
     """Server-side state for one remote task."""
 
@@ -305,8 +313,12 @@ class _RemoteTaskRecord:
 
     def set_state(self, state: str) -> dict[str, Any]:
         with self.lock:
-            self.state = state
-            return self._record_event(state)
+            return self.set_state_locked(state)
+
+    def set_state_locked(self, state: str) -> dict[str, Any]:
+        """:meth:`set_state` for a caller already holding ``lock``."""
+        self.state = state
+        return self._record_event(state)
 
     def to_dict(self) -> dict[str, Any]:
         with self.lock:
@@ -452,6 +464,13 @@ class A2AServer:
             self._verify("POST", "/", body, headers)
         except A2AAuthenticationError as exc:
             return 401, self._rpc_error(None, -32001, str(exc))
+        registration_id = headers.get("X-A2A-Registration", "")
+        with self._lock:
+            registration = self._registrations.get(registration_id)
+        if registration is None or utcnow().timestamp() >= registration["leaseExpiry"]:
+            return 200, self._rpc_error(
+                None, _LEASE_ERROR, "no live registration: register (again) before calling"
+            )
         try:
             request = json.loads(body.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
@@ -515,11 +534,14 @@ class A2AServer:
         return record.to_dict()
 
     def _execute_task(self, record: _RemoteTaskRecord) -> None:
-        if record.cancel_event.is_set():
-            # Cancelled before execution started: never run the handler.
-            record.set_state("canceled")
-            return
-        record.set_state("working")
+        with record.lock:
+            # One step, so a cancel cannot confirm between check and start.
+            if record.cancel_event.is_set():
+                # Cancelled before execution started: never run the handler.
+                if record.state == "submitted":
+                    record.set_state_locked("canceled")
+                return
+            record.set_state_locked("working")
         parts = record.message.get("parts") or []
         text = " ".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
         task_input = {"text": text, "message": record.message}
@@ -595,19 +617,19 @@ class A2AServer:
             record.cancel_requested = True
             record.cancel_event.set()
             record._record_event(state)
-        # A queued task that has not started working yet can be
-        # confirmed immediately; a working one stays pending until the
-        # handler observes the cancel event and the record settles.
-        if state == "submitted":
-            record.set_state("canceled")
-            return {
-                "id": task_id,
-                "status": {"state": "canceled"},
-                "cancellation": {
-                    "status": CancellationStatus.CONFIRMED,
-                    "detail": "remote task cancelled before execution started",
-                },
-            }
+            # A queued task that has not started working yet can be
+            # confirmed immediately; a working one stays pending until the
+            # handler observes the cancel event and the record settles.
+            if state == "submitted":
+                record.set_state_locked("canceled")
+                return {
+                    "id": task_id,
+                    "status": {"state": "canceled"},
+                    "cancellation": {
+                        "status": CancellationStatus.CONFIRMED,
+                        "detail": "remote task cancelled before execution started",
+                    },
+                }
         return {
             "id": task_id,
             "status": {"state": state},
@@ -715,6 +737,7 @@ class RemoteAgentClient:
             self.enforcement_boundary = card.enforcement_boundary
         self.registration_id: str | None = None
         self.lease_expiry: float | None = None
+        self._principal = "host"
         self.pinned_version: str | None = None
         self.mappings: dict[str, RemoteTaskMapping] = {}
         self._by_remote: dict[str, str] = {}
@@ -761,6 +784,8 @@ class RemoteAgentClient:
         }
         if signed:
             headers["X-A2A-Signature"] = _sign(secret, method, path, data)
+        if self.registration_id:
+            headers["X-A2A-Registration"] = self.registration_id
         request = urllib.request.Request(
             url, data=data if method == "POST" else None, headers=headers, method=method
         )
@@ -812,6 +837,7 @@ class RemoteAgentClient:
         registration never creates trust from an unsigned first contact.
         """
         self._require_configured()
+        self._principal = principal
         body = _canonical_json({"principal": principal, "tenant": self.tenant})
         status, payload = self._http("POST", "/register", body)
         if status != 200:
@@ -840,6 +866,17 @@ class RemoteAgentClient:
     # -- JSON-RPC --------------------------------------------------------
 
     def _rpc(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        expired = self.lease_expiry is not None and utcnow().timestamp() >= self.lease_expiry
+        if self.registration_id is None or expired:
+            self.register(self._principal)
+        try:
+            return self._rpc_once(method, params)
+        except _LeaseRefusedError:
+            # Refused before dispatch (restart or clock skew), so safe to resend.
+            self.register(self._principal)
+            return self._rpc_once(method, params)
+
+    def _rpc_once(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             self._request_id += 1
             request_id = self._request_id
@@ -853,6 +890,8 @@ class RemoteAgentClient:
             message = str(error.get("message", ""))
             if code == -32001:
                 raise A2AAuthenticationError(message)
+            if code == _LEASE_ERROR:
+                raise _LeaseRefusedError(message)
             if code == -32002 and "version" in message.lower():
                 raise A2AVersionMismatchError("<remote>", SUPPORTED_A2A_VERSIONS)
             raise A2AError(f"JSON-RPC error {code}: {message}")

@@ -25,6 +25,7 @@ from pyagent_swarm.contracts import (
     Run,
     Task,
     TaskAttempt,
+    TaskState,
     UsageReceipt,
 )
 from pyagent_swarm.postgres_store import (
@@ -373,7 +374,7 @@ def test_live_postgres_retention_deletes_expired_tasks(pg_store) -> None:
     from pyagent_swarm.contracts import EffectStatus, utcnow
     from pyagent_swarm.retention import RetentionJob, RetentionPolicy
 
-    old = Task(id="task_old", run_id="run_1", tenant="t")
+    old = Task(id="task_old", run_id="run_1", tenant="t", state=TaskState.SUCCEEDED)
     old.created_at = utcnow() - timedelta(days=100)
     pg_store.save_task(old)
     pg_store.save_task(Task(id="task_new", run_id="run_1", tenant="t"))
