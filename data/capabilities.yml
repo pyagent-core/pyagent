@@ -380,18 +380,34 @@ packages:
     pypi: pyagent-conformance
     install: pip install pyagent-conformance
     description: >-
-      Data contracts for behavioral conformance between agent runtimes:
-      normalized events, evidence bundles and deterministic digests. Not yet
-      published to PyPI; it does not run scenarios yet.
+      Behavioral conformance between agent runtimes: normalized events,
+      evidence bundles, deterministic digests, a scenario format, assertions
+      over recorded evidence and pairwise runtime comparison. Not yet
+      published to PyPI; it cannot run a runtime or probe an adapter yet.
     docs: https://github.com/pyagent-core/pyagent/tree/main/packages/pyagent-conformance
     capabilities:
       - id: EvidenceBundle
         summary: One runtime's normalized events for one scenario, with an order-independent canonical digest.
         use_when: ["You need to compare what two agent runtimes did, not the text they produced"]
         avoid_when: ["You want to score model output quality"]
-        tradeoffs: Only as complete as what the producer records; there are no probes yet.
+        tradeoffs: Only as complete as what the producer records; there are no probes yet, so evidence must be supplied.
       - id: ControlEvent
         summary: Closed pyagent/control/v1 vocabulary covering lifecycle, authority, effects, recovery and faults.
         use_when: ["Writing a producer of runtime evidence"]
         avoid_when: ["You only need timing and token traces; use pyagent-trace"]
         tradeoffs: Vendor-specific events must be attached rather than added to the vocabulary.
+      - id: ConformanceScenario
+        summary: A YAML or JSON scenario that declares a subject, faults, recovery and the assertions to check.
+        use_when: ["You want conformance expectations in a reviewable file rather than in test code"]
+        avoid_when: ["You need to run a scenario; the runner is not shipped yet"]
+        tradeoffs: Loading rejects YAML aliases, duplicate keys, unknown fields and unsupported schema keywords instead of ignoring them.
+      - id: evaluate_scenario
+        summary: Check a scenario's assertions against recorded evidence; unsupported evidence is a failure, never a pass.
+        use_when: ["Judging evidence bundles from several runtimes against one scenario"]
+        avoid_when: ["You want to execute the runtimes"]
+        tradeoffs: Sixteen assertions with stable CONF-* codes; order is read only from causal links, and effect counts are checked against an external ground-truth record.
+      - id: compare_all
+        summary: Pairwise behavioral comparison of evidence bundles, with named divergences and a consensus summary.
+        use_when: ["Deciding whether two runtimes made the same policy, effect and recovery decisions"]
+        avoid_when: ["You want to compare output text"]
+        tradeoffs: Compares terminal state, intent, workflow path, policy, effects, recovery, errors, state isolation and output structure; a runtime cannot become equivalent by omitting evidence.

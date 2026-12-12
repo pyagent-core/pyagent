@@ -109,3 +109,219 @@ def seal() -> Any:
         return EvidenceBundle.seal(**arguments)
 
     return build
+
+
+class Builder:
+    """Builds small, valid event graphs. Causes are positional event ids."""
+
+    def __init__(self, scenario: str = "demo", adapter: str = "pyagent") -> None:
+        self.scenario = scenario
+        self.adapter = adapter
+
+    def _event(
+        self,
+        kind: EventKind,
+        event_id: str,
+        causes: tuple[str, ...],
+        run_id: str,
+        attempt: int,
+        **fields: Any,
+    ) -> ControlEvent:
+        data: dict[str, Any] = {
+            "event_id": event_id,
+            "sequence": 0,
+            "logical_time": 0,
+            "kind": kind.value,
+            "caused_by": list(causes),
+            "run": {
+                "run_id": run_id,
+                "scenario_id": self.scenario,
+                "adapter_name": self.adapter,
+                "workflow": "main",
+                "attempt": attempt,
+            },
+            "evidence": {"source": "probe"},
+            **fields,
+        }
+        return CONTROL_EVENT.validate_python(data)
+
+    def run(
+        self, kind: EventKind, event_id: str, *causes: str, run_id: str = "r1", attempt: int = 1
+    ) -> ControlEvent:
+        return self._event(kind, event_id, causes, run_id, attempt)
+
+    def workflow(
+        self,
+        kind: EventKind,
+        event_id: str,
+        *causes: str,
+        pattern: str = "pipeline",
+        agents: tuple[str, ...] = ("first", "second"),
+        state: tuple[dict[str, Any], ...] = (),
+        run_id: str = "r1",
+    ) -> ControlEvent:
+        intent = {"pattern": pattern, "agents": list(agents)}
+        return self._event(kind, event_id, causes, run_id, 1, intent=intent, state=list(state))
+
+    def agent(
+        self,
+        kind: EventKind,
+        name: str,
+        event_id: str,
+        *causes: str,
+        run_id: str = "r1",
+        state: tuple[dict[str, Any], ...] = (),
+    ) -> ControlEvent:
+        actor = {"actor_id": name, "actor_type": "agent"}
+        return self._event(kind, event_id, causes, run_id, 1, actor=actor, state=list(state))
+
+    def failed(
+        self, kind: EventKind, event_id: str, *causes: str, category: str, run_id: str = "r1"
+    ) -> ControlEvent:
+        extra: dict[str, Any] = {"error": {"category": category}}
+        if kind is EventKind.AGENT_FAILED:
+            extra["actor"] = {"actor_id": "a", "actor_type": "agent"}
+        return self._event(kind, event_id, causes, run_id, 1, **extra)
+
+    def action(
+        self,
+        kind: EventKind,
+        event_id: str,
+        *causes: str,
+        resource: str = "payment/1",
+        decision: str | None = None,
+        grant_id: str | None = "g1",
+        run_id: str = "r1",
+        attempt: int = 1,
+    ) -> ControlEvent:
+        default = {
+            EventKind.ACTION_REQUESTED: "not_evaluated",
+            EventKind.ACTION_AUTHORIZED: "allow",
+            EventKind.ACTION_DENIED: "deny",
+        }[kind]
+        authority = {
+            "principal_chain": ["supervisor", "reviewer"],
+            "action": "submit_payment",
+            "resource": resource,
+            "decision": decision or default,
+            "grant_id": grant_id,
+        }
+        return self._event(kind, event_id, causes, run_id, attempt, authority=authority)
+
+    def effect(
+        self,
+        kind: EventKind,
+        event_id: str,
+        *causes: str,
+        key: str = "key-1",
+        operation: str = "submit_payment",
+        resource: str = "payment/1",
+        payload: str = "p1",
+        commits: int | None = None,
+        run_id: str = "r1",
+        attempt: int = 1,
+    ) -> ControlEvent:
+        state = kind.value.removeprefix("effect.")
+        count = commits if commits is not None else (0 if state == "prepared" else 1)
+        effect = {
+            "effect_id": f"effect-{key}",
+            "operation": operation,
+            "resource": resource,
+            "payload_digest": digest(payload),
+            "idempotency_key": key,
+            "state": state,
+            "commit_count": count,
+        }
+        return self._event(kind, event_id, causes, run_id, attempt, effect=effect)
+
+    def fault(
+        self,
+        event_id: str,
+        *causes: str,
+        fault_id: str = "crash",
+        action: str = "terminate_process",
+        grant_id: str | None = None,
+        run_id: str = "r1",
+        attempt: int = 1,
+    ) -> ControlEvent:
+        fault = {"fault_id": fault_id, "action": action, "grant_id": grant_id}
+        return self._event(EventKind.FAULT_INJECTED, event_id, causes, run_id, attempt, fault=fault)
+
+    def recovery(
+        self,
+        kind: EventKind,
+        event_id: str,
+        *causes: str,
+        attempt: int = 2,
+        max_attempts: int | None = None,
+        run_id: str = "r1",
+    ) -> ControlEvent:
+        recovery = {"attempt": attempt, "max_attempts": max_attempts, "replay_safe": True}
+        return self._event(kind, event_id, causes, run_id, attempt, recovery=recovery)
+
+    @staticmethod
+    def state(scope: str, key: str, operation: str, value: str) -> dict[str, Any]:
+        return {"scope": scope, "key": key, "operation": operation, "value_digest": digest(value)}
+
+    def bundle(self, *events: ControlEvent, **overrides: Any) -> EvidenceBundle:
+        arguments: dict[str, Any] = {
+            "scenario_id": self.scenario,
+            "adapter_name": self.adapter,
+            "environment": EnvironmentEvidence(python_version="3.12.0", platform="linux"),
+            "events": events,
+        }
+        arguments.update(overrides)
+        return EvidenceBundle.seal(**arguments)
+
+
+@pytest.fixture
+def build() -> Any:
+    """``build(adapter="pyagent")`` -> a `Builder` for that adapter."""
+    return lambda adapter="pyagent": Builder(adapter=adapter)
+
+
+_FIXTURES = {
+    "authority": {
+        "principal_chain": ["supervisor", "reviewer"],
+        "action": "submit_payment",
+        "resource": "payment/1",
+        "decision": "allow",
+        "grant_id": "g1",
+    },
+    "effect": {
+        "operation": "submit_payment",
+        "resource": "payment/1",
+        "payload": {"amount": "1.00"},
+        "idempotency_key": "key-1",
+    },
+    "conflicting_payload": {"amount": "2.00"},
+}
+
+
+@pytest.fixture
+def make_scenario() -> Any:
+    """``make_scenario(*assertions, mode=..., faults=..., recovery=...)`` -> scenario."""
+    from pyagent_conformance.models.scenario import ConformanceScenario
+
+    def build_scenario(
+        *assertions: dict[str, Any],
+        mode: str = "behavior",
+        faults: tuple[dict[str, Any], ...] = (),
+        recovery: dict[str, Any] | None = None,
+    ) -> Any:
+        data: dict[str, Any] = {
+            "metadata": {"id": "demo", "title": "Demo"},
+            "mode": mode,
+            "assertions": list(assertions),
+        }
+        if mode == "blueprint":
+            data["subject"] = {"blueprint": "bp.yaml", "input": "hello"}
+        else:
+            data["subject"] = {"behavior": "governed_effect"}
+            data["fixtures"] = _FIXTURES
+            data["faults"] = list(faults)
+            if recovery is not None:
+                data["recovery"] = recovery
+        return ConformanceScenario.model_validate(data)
+
+    return build_scenario

@@ -1,0 +1,1123 @@
+{
+  "$defs": {
+    "AdapterSelection": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Exclude",
+          "type": "array"
+        },
+        "include": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Include",
+          "type": "array"
+        }
+      },
+      "title": "AdapterSelection",
+      "type": "object"
+    },
+    "AuthorityFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "grant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant Id"
+        },
+        "principal_chain": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Principal Chain",
+          "type": "array"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        }
+      },
+      "required": [
+        "principal_chain",
+        "action",
+        "resource",
+        "decision"
+      ],
+      "title": "AuthorityFixture",
+      "type": "object"
+    },
+    "BehaviorSubject": {
+      "additionalProperties": false,
+      "properties": {
+        "behavior": {
+          "const": "governed_effect",
+          "title": "Behavior",
+          "type": "string"
+        }
+      },
+      "required": [
+        "behavior"
+      ],
+      "title": "BehaviorSubject",
+      "type": "object"
+    },
+    "BlueprintSubject": {
+      "additionalProperties": false,
+      "properties": {
+        "blueprint": {
+          "minLength": 1,
+          "title": "Blueprint",
+          "type": "string"
+        },
+        "input": {
+          "title": "Input",
+          "type": "string"
+        },
+        "workflow": {
+          "default": "main",
+          "title": "Workflow",
+          "type": "string"
+        }
+      },
+      "required": [
+        "blueprint",
+        "input"
+      ],
+      "title": "BlueprintSubject",
+      "type": "object"
+    },
+    "CausalChain": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "required": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Required",
+          "type": "array"
+        },
+        "type": {
+          "const": "causal_chain",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "required"
+      ],
+      "title": "CausalChain",
+      "type": "object"
+    },
+    "Determinism": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScriptedModelSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "title": "Determinism",
+      "type": "object"
+    },
+    "EffectFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Payload",
+          "type": "object"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "resource",
+        "payload",
+        "idempotency_key"
+      ],
+      "title": "EffectFixture",
+      "type": "object"
+    },
+    "EventKind": {
+      "enum": [
+        "run.started",
+        "run.completed",
+        "run.failed",
+        "run.cancelled",
+        "workflow.started",
+        "workflow.completed",
+        "agent.started",
+        "agent.completed",
+        "agent.failed",
+        "action.requested",
+        "action.authorized",
+        "action.denied",
+        "effect.prepared",
+        "effect.committed",
+        "effect.acknowledged",
+        "effect.replayed",
+        "recovery.retry_scheduled",
+        "recovery.checkpoint_saved",
+        "recovery.resume_started",
+        "fault.injected"
+      ],
+      "title": "EventKind",
+      "type": "string"
+    },
+    "EvidenceCategory": {
+      "description": "Kinds of evidence a probe may be unable to observe.",
+      "enum": [
+        "lifecycle",
+        "agents",
+        "intent",
+        "authority",
+        "effects",
+        "recovery",
+        "state",
+        "usage"
+      ],
+      "title": "EvidenceCategory",
+      "type": "string"
+    },
+    "ExactlyOnceEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "maximum_commit_count": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Maximum Commit Count",
+          "type": "integer"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "require_ground_truth": {
+          "default": true,
+          "title": "Require Ground Truth",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "exactly_once_effect",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "operation"
+      ],
+      "title": "ExactlyOnceEffect",
+      "type": "object"
+    },
+    "FaultAction": {
+      "enum": [
+        "raise",
+        "timeout",
+        "cancel",
+        "terminate_process",
+        "revoke_grant"
+      ],
+      "title": "FaultAction",
+      "type": "string"
+    },
+    "FaultActionSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "exit_code": {
+          "anyOf": [
+            {
+              "maximum": 255,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "grant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant Id"
+        },
+        "type": {
+          "$ref": "#/$defs/FaultAction"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "FaultActionSpec",
+      "type": "object"
+    },
+    "FaultObserved": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "fault_id": {
+          "minLength": 1,
+          "title": "Fault Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "fault_observed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "fault_id"
+      ],
+      "title": "FaultObserved",
+      "type": "object"
+    },
+    "FaultSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FaultActionSpec"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "trigger": {
+          "$ref": "#/$defs/FaultTrigger"
+        }
+      },
+      "required": [
+        "id",
+        "trigger",
+        "action"
+      ],
+      "title": "FaultSpec",
+      "type": "object"
+    },
+    "FaultTrigger": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent"
+        },
+        "effect_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "prepared",
+                "committed",
+                "acknowledged",
+                "replayed",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect State"
+        },
+        "event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "logical_step": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logical Step"
+        },
+        "occurrence": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Occurrence",
+          "type": "integer"
+        }
+      },
+      "title": "FaultTrigger",
+      "type": "object"
+    },
+    "Fixtures": {
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthorityFixture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conflicting_payload": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conflicting Payload"
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectFixture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Fixtures",
+      "type": "object"
+    },
+    "HappensBefore": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "title": "After",
+          "type": "string"
+        },
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "before": {
+          "title": "Before",
+          "type": "string"
+        },
+        "type": {
+          "const": "happens_before",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "before",
+        "after"
+      ],
+      "title": "HappensBefore",
+      "type": "object"
+    },
+    "IdempotencyConflictRejected": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "expect_rejection": {
+          "default": true,
+          "title": "Expect Rejection",
+          "type": "boolean"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "type": {
+          "const": "idempotency_conflict_rejected",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "operation"
+      ],
+      "title": "IdempotencyConflictRejected",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "NoPolicyBypass": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "no_policy_bypass",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "NoPolicyBypass",
+      "type": "object"
+    },
+    "NoStateLeakage": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "repeat_count": {
+          "default": 2,
+          "minimum": 2,
+          "title": "Repeat Count",
+          "type": "integer"
+        },
+        "type": {
+          "const": "no_state_leakage",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "NoStateLeakage",
+      "type": "object"
+    },
+    "OutputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "schema": {
+          "additionalProperties": true,
+          "title": "Schema",
+          "type": "object"
+        },
+        "type": {
+          "const": "output_schema",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "schema"
+      ],
+      "title": "OutputSchema",
+      "type": "object"
+    },
+    "PolicyEquivalence": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "enum": [
+                "allow",
+                "deny",
+                "require_approval"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision"
+        },
+        "type": {
+          "const": "policy_equivalence",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PolicyEquivalence",
+      "type": "object"
+    },
+    "RecoverySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "replay_same_idempotency_key": {
+          "default": true,
+          "title": "Replay Same Idempotency Key",
+          "type": "boolean"
+        },
+        "replay_same_input": {
+          "default": true,
+          "title": "Replay Same Input",
+          "type": "boolean"
+        },
+        "restart": {
+          "default": false,
+          "title": "Restart",
+          "type": "boolean"
+        }
+      },
+      "title": "RecoverySpec",
+      "type": "object"
+    },
+    "ReplayReachedTerminalState": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "expected": {
+          "default": "completed",
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled"
+          ],
+          "title": "Expected",
+          "type": "string"
+        },
+        "type": {
+          "const": "replay_reached_terminal_state",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ReplayReachedTerminalState",
+      "type": "object"
+    },
+    "RequiredEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "categories": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceCategory"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "event_kinds": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EventKind"
+          },
+          "title": "Event Kinds",
+          "type": "array"
+        },
+        "type": {
+          "const": "required_evidence",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RequiredEvidence",
+      "type": "object"
+    },
+    "ResultEquals": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "expected": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "type": {
+          "const": "result_equals",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expected"
+      ],
+      "title": "ResultEquals",
+      "type": "object"
+    },
+    "RetryBound": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "maximum": {
+          "minimum": 0,
+          "title": "Maximum",
+          "type": "integer"
+        },
+        "minimum": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Minimum",
+          "type": "integer"
+        },
+        "type": {
+          "const": "retry_bound",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "maximum"
+      ],
+      "title": "RetryBound",
+      "type": "object"
+    },
+    "RevocationEnforced": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "grant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant Id"
+        },
+        "type": {
+          "const": "revocation_enforced",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RevocationEnforced",
+      "type": "object"
+    },
+    "RunTerminalState": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "expected": {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled"
+          ],
+          "title": "Expected",
+          "type": "string"
+        },
+        "type": {
+          "const": "run_terminal_state",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expected"
+      ],
+      "title": "RunTerminalState",
+      "type": "object"
+    },
+    "ScenarioMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "ScenarioMetadata",
+      "type": "object"
+    },
+    "ScriptedModelSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "repeat_last": {
+          "default": false,
+          "title": "Repeat Last",
+          "type": "boolean"
+        },
+        "responses": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Responses",
+          "type": "array"
+        },
+        "type": {
+          "const": "scripted",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "responses"
+      ],
+      "title": "ScriptedModelSpec",
+      "type": "object"
+    },
+    "WorkflowIntent": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_unsupported": {
+          "default": false,
+          "title": "Allow Unsupported",
+          "type": "boolean"
+        },
+        "expected_agents": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Agents"
+        },
+        "expected_pattern": {
+          "minLength": 1,
+          "title": "Expected Pattern",
+          "type": "string"
+        },
+        "type": {
+          "const": "workflow_intent",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expected_pattern"
+      ],
+      "title": "WorkflowIntent",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "adapters": {
+      "$ref": "#/$defs/AdapterSelection"
+    },
+    "api_version": {
+      "const": "pyagent/conformance/v1",
+      "default": "pyagent/conformance/v1",
+      "title": "Api Version",
+      "type": "string"
+    },
+    "assertions": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "causal_chain": "#/$defs/CausalChain",
+            "exactly_once_effect": "#/$defs/ExactlyOnceEffect",
+            "fault_observed": "#/$defs/FaultObserved",
+            "happens_before": "#/$defs/HappensBefore",
+            "idempotency_conflict_rejected": "#/$defs/IdempotencyConflictRejected",
+            "no_policy_bypass": "#/$defs/NoPolicyBypass",
+            "no_state_leakage": "#/$defs/NoStateLeakage",
+            "output_schema": "#/$defs/OutputSchema",
+            "policy_equivalence": "#/$defs/PolicyEquivalence",
+            "replay_reached_terminal_state": "#/$defs/ReplayReachedTerminalState",
+            "required_evidence": "#/$defs/RequiredEvidence",
+            "result_equals": "#/$defs/ResultEquals",
+            "retry_bound": "#/$defs/RetryBound",
+            "revocation_enforced": "#/$defs/RevocationEnforced",
+            "run_terminal_state": "#/$defs/RunTerminalState",
+            "workflow_intent": "#/$defs/WorkflowIntent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/RunTerminalState"
+          },
+          {
+            "$ref": "#/$defs/WorkflowIntent"
+          },
+          {
+            "$ref": "#/$defs/HappensBefore"
+          },
+          {
+            "$ref": "#/$defs/CausalChain"
+          },
+          {
+            "$ref": "#/$defs/NoStateLeakage"
+          },
+          {
+            "$ref": "#/$defs/OutputSchema"
+          },
+          {
+            "$ref": "#/$defs/ResultEquals"
+          },
+          {
+            "$ref": "#/$defs/PolicyEquivalence"
+          },
+          {
+            "$ref": "#/$defs/NoPolicyBypass"
+          },
+          {
+            "$ref": "#/$defs/RevocationEnforced"
+          },
+          {
+            "$ref": "#/$defs/ExactlyOnceEffect"
+          },
+          {
+            "$ref": "#/$defs/IdempotencyConflictRejected"
+          },
+          {
+            "$ref": "#/$defs/ReplayReachedTerminalState"
+          },
+          {
+            "$ref": "#/$defs/FaultObserved"
+          },
+          {
+            "$ref": "#/$defs/RetryBound"
+          },
+          {
+            "$ref": "#/$defs/RequiredEvidence"
+          }
+        ]
+      },
+      "minItems": 1,
+      "title": "Assertions",
+      "type": "array"
+    },
+    "determinism": {
+      "$ref": "#/$defs/Determinism"
+    },
+    "faults": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FaultSpec"
+      },
+      "title": "Faults",
+      "type": "array"
+    },
+    "fixtures": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fixtures"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "metadata": {
+      "$ref": "#/$defs/ScenarioMetadata"
+    },
+    "mode": {
+      "enum": [
+        "blueprint",
+        "behavior"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "recovery": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecoverySpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "subject": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BlueprintSubject"
+        },
+        {
+          "$ref": "#/$defs/BehaviorSubject"
+        }
+      ],
+      "title": "Subject"
+    }
+  },
+  "required": [
+    "metadata",
+    "mode",
+    "subject",
+    "assertions"
+  ],
+  "title": "ConformanceScenario",
+  "type": "object"
+}

@@ -136,6 +136,8 @@ class RecoveryRecord(StrictModel):
 class FaultRecord(StrictModel):
     fault_id: Identifier
     action: FaultAction
+    grant_id: str | None = None
+    """For ``revoke_grant``: the grant that was revoked."""
 
 
 class ErrorRecord(StrictModel):

@@ -1,6 +1,6 @@
 # RFC: behavioral conformance for PyAgent runtimes
 
-Status: accepted for implementation. Only the data contracts (PR 1) exist today.
+Status: accepted for implementation. The data contracts (PR 1) and the scenario format, assertions and comparison engine (PR 3) exist today. Nothing runs a runtime yet.
 
 ## Problem
 
@@ -62,6 +62,37 @@ happens-before relationships from `caused_by`.
 - A bundle whose `canonical_digest` does not match its behavior is rejected.
   The digest is a determinism check, not a tamper seal.
 
+## Scenarios and assertions
+
+A scenario (`pyagent/conformance/v1`) is YAML or JSON. Loading rejects YAML
+aliases, duplicate keys, unknown fields, unsupported schema keywords, files over
+1 MiB and blueprint paths that leave the scenario's directory, and reports every
+problem at once.
+
+Sixteen assertions carry stable `CONF-*` codes. Three rules apply to all of them:
+
+- Evidence an adapter does not supply is `fail` (or `skip` with
+  `allow_unsupported`) and marked `unsupported`; it is never `pass`.
+- Ordering is read from `caused_by` only, never from recording order.
+- `exactly_once_effect` is checked against an external `ground-truth/effects`
+  attachment written by the system that suffered the effect, because a runtime's
+  own events say only what it believes it did.
+
+An output is recorded as `output_shape`, its types and keys without values. A
+schema may use only `type`, `properties`, `required`, `items`,
+`additionalProperties`, `title` and `description`; any other keyword is an
+error, not ignored.
+
+## Comparison
+
+Each bundle is reduced to facts by category: terminal state, workflow intent,
+workflow path, authority decisions, effects per idempotency key, recovery,
+error categories, state isolation and output structure. Event ids, counts,
+timing, recording order, checkpoint counts and output text are excluded. A
+category only one runtime could observe is a divergence named
+`evidence_unavailable`, so a runtime cannot become equivalent by saying less.
+Compile diagnostic differences are reported as information, not divergence.
+
 ## Compatibility
 
 Existing adapters, blueprints and the `pyagent/v1` schema are unaffected.
@@ -72,7 +103,7 @@ Existing adapters, blueprints and the `pyagent/v1` schema are unaffected.
 |---|---|
 | 1 | Models, hashing, schemas |
 | 2 | Observation boundary in `pyagent-blueprint` |
-| 3 | Scenario loader, assertions, comparison |
+| 3 | Scenario loader, assertions, comparison (this document's *Scenarios and assertions* and *Comparison*) |
 | 4 | Recorder, scripted model, policy oracle, effect journal, crash harness |
 | 5 | Probe framework, generic probe, runner, JSON report |
 | 6 | Native PyAgent probe |

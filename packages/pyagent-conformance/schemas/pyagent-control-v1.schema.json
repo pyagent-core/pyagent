@@ -745,6 +745,18 @@
           "minLength": 1,
           "title": "Fault Id",
           "type": "string"
+        },
+        "grant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant Id"
         }
       },
       "required": [
@@ -1354,6 +1366,10 @@
       ],
       "default": null,
       "title": "Output Schema Digest"
+    },
+    "output_shape": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
     },
     "result_digest": {
       "anyOf": [

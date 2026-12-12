@@ -73,7 +73,7 @@ def compute_canonical_digest(
     adapter_name: str,
     events: tuple[ControlEvent, ...],
     result_digest: str | None,
-    output_schema_digest: str | None,
+    output_shape: JsonValue,
     compile_diagnostics: tuple[DiagnosticEvidence, ...],
     attachments: tuple[EvidenceAttachment, ...],
     unavailable: tuple[EvidenceCategory, ...],
@@ -95,7 +95,7 @@ def compute_canonical_digest(
             "adapter_name": adapter_name,
             "events": graph_signatures(content, causes),
             "result_digest": result_digest,
-            "output_schema_digest": output_schema_digest,
+            "output_shape": output_shape,
             # ``detail`` is free text and may name paths or object addresses.
             "compile_diagnostics": sorted(digest([d.code, d.path]) for d in compile_diagnostics),
             "attachments": sorted(f"{a.name}:{a.content_digest}" for a in attachments),
@@ -117,7 +117,11 @@ class EvidenceBundle(StrictModel):
     adapter_version: str | None = None
     events: tuple[ControlEvent, ...] = ()
     result_digest: Digest | None = None
+    """Digest of the canonical JSON of the output."""
+    output_shape: JsonValue = None
+    """The output's structure with every value removed; see ``shape.output_shape``."""
     output_schema_digest: Digest | None = None
+    """Digest of ``output_shape``; present exactly when the shape is."""
     compile_diagnostics: tuple[DiagnosticEvidence, ...] = ()
     unavailable: tuple[EvidenceCategory, ...] = ()
     """Evidence the probe could not observe. Absence here is not proof of absence."""
@@ -136,6 +140,10 @@ class EvidenceBundle(StrictModel):
                 self.adapter_name,
             ):
                 raise ValueError(f"event {event.event_id!r} belongs to another scenario or adapter")
+        if (self.output_shape is None) != (self.output_schema_digest is None) or (
+            self.output_shape is not None and digest(self.output_shape) != self.output_schema_digest
+        ):
+            raise ValueError("output_schema_digest must be the digest of output_shape")
         # Also rejects dangling and cyclic causal links.
         expected = self._expected_digest()
         if self.canonical_digest != expected:
@@ -148,7 +156,7 @@ class EvidenceBundle(StrictModel):
             adapter_name=self.adapter_name,
             events=self.events,
             result_digest=self.result_digest,
-            output_schema_digest=self.output_schema_digest,
+            output_shape=self.output_shape,
             compile_diagnostics=self.compile_diagnostics,
             attachments=self.attachments,
             unavailable=self.unavailable,
@@ -164,7 +172,7 @@ class EvidenceBundle(StrictModel):
         adapter_version: str | None = None,
         events: tuple[ControlEvent, ...] = (),
         result_digest: str | None = None,
-        output_schema_digest: str | None = None,
+        output_shape: JsonValue = None,
         compile_diagnostics: tuple[DiagnosticEvidence, ...] = (),
         unavailable: tuple[EvidenceCategory, ...] = (),
         attachments: tuple[EvidenceAttachment, ...] = (),
@@ -183,7 +191,8 @@ class EvidenceBundle(StrictModel):
             adapter_version=adapter_version,
             events=events,
             result_digest=result_digest,
-            output_schema_digest=output_schema_digest,
+            output_shape=output_shape,
+            output_schema_digest=None if output_shape is None else digest(output_shape),
             compile_diagnostics=compile_diagnostics,
             unavailable=unavailable,
             environment=environment,
@@ -193,7 +202,7 @@ class EvidenceBundle(StrictModel):
                 adapter_name=adapter_name,
                 events=events,
                 result_digest=result_digest,
-                output_schema_digest=output_schema_digest,
+                output_shape=output_shape,
                 compile_diagnostics=compile_diagnostics,
                 attachments=attachments,
                 unavailable=unavailable,
