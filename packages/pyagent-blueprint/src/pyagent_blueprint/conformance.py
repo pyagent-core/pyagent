@@ -28,13 +28,34 @@ This suite checks, against a small set of canonical fixture blueprints:
 - if `Capability.ROUND_TRIP` is declared, `export(compile(ir))` round
   trips without unreported loss (stubbed until a round-tripping adapter
   exists; see TRANSFORMATION-PLAN.md Section 12 item 6)
+- passing the optional observation arguments never breaks `run()`, whether
+  or not the adapter can receive them
+- if `Capability.RUNTIME_EVENTS` is declared, `run()` emits a valid event
+  sequence: workflow start, matched agent start/finish pairs, exactly one
+  terminal event
+- if `Capability.SCRIPTED_MODEL` is declared, `run()` answers from the
+  scripted responses, in order, and fails when they run out
 """
 
 from __future__ import annotations
 
+from itertools import pairwise
+from typing import TYPE_CHECKING
+
 import pytest
 
-from pyagent_blueprint.adapter import Capability, RuntimeAdapter, UnknownWorkflowError
+from pyagent_blueprint.adapter import (
+    EVENT_SINK_KWARG,
+    AdapterEvent,
+    AdapterEventType,
+    AdapterExecutionContext,
+    Capability,
+    RuntimeAdapter,
+    ScriptExhaustedError,
+    UnknownWorkflowError,
+    accepted_observation_arguments,
+    call_run,
+)
 from pyagent_blueprint.ir import (
     SLAIR,
     AgentIR,
@@ -44,6 +65,74 @@ from pyagent_blueprint.ir import (
     RecoveryIR,
     WorkflowIR,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+_TERMINAL_EVENTS = {AdapterEventType.WORKFLOW_COMPLETED, AdapterEventType.WORKFLOW_FAILED}
+_AGENT_END_EVENTS = {AdapterEventType.AGENT_COMPLETED, AdapterEventType.AGENT_FAILED}
+
+
+class CollectingEventSink:
+    """An `AdapterEventSink` that keeps every event, for tests."""
+
+    def __init__(self) -> None:
+        self.events: list[AdapterEvent] = []
+
+    def emit(self, event: AdapterEvent) -> None:
+        self.events.append(event)
+
+
+def validate_event_sequence(events: Sequence[AdapterEvent]) -> list[str]:
+    """Problems with one run's events; empty means the sequence is valid.
+
+    Valid means: it starts with one ``workflow.started``, every agent start
+    is closed by a completion or failure of the same agent, it ends with
+    exactly one ``workflow.completed`` or ``workflow.failed``, nothing
+    follows that, and sequence numbers (when given) strictly increase.
+    Event types it does not know are ignored.
+    """
+    if not events:
+        return ["no events were emitted"]
+    problems: list[str] = []
+    types = [event.event_type for event in events]
+
+    if types[0] != AdapterEventType.WORKFLOW_STARTED:
+        problems.append(f"first event is {types[0]!r}, not 'workflow.started'")
+    if types.count(AdapterEventType.WORKFLOW_STARTED) > 1:
+        problems.append("more than one 'workflow.started'")
+
+    terminals = [i for i, kind in enumerate(types) if kind in _TERMINAL_EVENTS]
+    if not terminals:
+        problems.append("no terminal event ('workflow.completed' or 'workflow.failed')")
+    else:
+        if len(terminals) > 1:
+            problems.append("more than one terminal event")
+        if terminals[0] != len(types) - 1:
+            problems.append("events follow the terminal event")
+
+    open_agents: set[str] = set()
+    for event in events:
+        if event.event_type == AdapterEventType.AGENT_STARTED:
+            if event.agent_name in open_agents:
+                problems.append(f"agent {event.agent_name!r} started twice without finishing")
+            open_agents.add(event.agent_name)
+        elif event.event_type in _AGENT_END_EVENTS:
+            if event.agent_name not in open_agents:
+                problems.append(f"agent {event.agent_name!r} finished without starting")
+            open_agents.discard(event.agent_name)
+    if open_agents:
+        problems.append(f"agents never finished: {sorted(open_agents)}")
+
+    numbers = [e.sequence for e in events if e.sequence is not None]
+    if numbers and len(numbers) != len(events):
+        problems.append("some events have a sequence number and some do not")
+    elif any(later <= earlier for earlier, later in pairwise(numbers)):
+        problems.append("sequence numbers do not strictly increase")
+
+    if len({e.workflow_name for e in events}) > 1:
+        problems.append("events name more than one workflow")
+    return problems
 
 
 def _minimal_single_agent_ir() -> BlueprintIR:
@@ -322,6 +411,76 @@ class AdapterConformanceSuite:
 
         assert result_a.output is not None
         assert result_b.output is not None
+
+    @pytest.mark.asyncio
+    async def test_observation_arguments_never_break_run(self, adapter: RuntimeAdapter) -> None:
+        """An adapter that takes no observation arguments must still run when a
+        harness offers them; `call_run` only passes what `run()` accepts."""
+        compiled = adapter.compile(CANONICAL_FIXTURES["single_agent"])
+        result = await call_run(
+            adapter,
+            compiled,
+            "main",
+            "hello",
+            event_sink=CollectingEventSink(),
+            context=AdapterExecutionContext(seed=1),
+        )
+        assert result.output is not None
+
+    @pytest.mark.parametrize("fixture_name", ["single_agent", "sequential"])
+    @pytest.mark.asyncio
+    async def test_runtime_events_form_valid_sequence_if_declared(
+        self, adapter: RuntimeAdapter, fixture_name: str
+    ) -> None:
+        if not (adapter.capabilities & Capability.RUNTIME_EVENTS):
+            pytest.skip(f"{adapter.name} does not declare Capability.RUNTIME_EVENTS")
+
+        assert EVENT_SINK_KWARG in accepted_observation_arguments(adapter), (
+            f"{adapter.name} declares RUNTIME_EVENTS but run() cannot receive the event sink"
+        )
+        compiled = adapter.compile(CANONICAL_FIXTURES[fixture_name])
+        sink = CollectingEventSink()
+        await call_run(adapter, compiled, "main", "hello", event_sink=sink)
+
+        assert validate_event_sequence(sink.events) == []
+        types = {event.event_type for event in sink.events}
+        assert AdapterEventType.AGENT_STARTED in types, "no agent events were emitted"
+        assert sink.events[-1].event_type == AdapterEventType.WORKFLOW_COMPLETED
+
+    @pytest.mark.asyncio
+    async def test_runtime_events_for_unknown_workflow_if_declared(
+        self, adapter: RuntimeAdapter
+    ) -> None:
+        """Failing before the workflow starts may emit nothing, but must never
+        leave a started workflow without a terminal event."""
+        if not (adapter.capabilities & Capability.RUNTIME_EVENTS):
+            pytest.skip(f"{adapter.name} does not declare Capability.RUNTIME_EVENTS")
+
+        compiled = adapter.compile(CANONICAL_FIXTURES["single_agent"])
+        sink = CollectingEventSink()
+        with pytest.raises(UnknownWorkflowError):
+            await call_run(adapter, compiled, "does-not-exist", "hello", event_sink=sink)
+        assert sink.events == [] or validate_event_sequence(sink.events) == []
+
+    @pytest.mark.asyncio
+    async def test_scripted_model_if_declared(self, adapter: RuntimeAdapter) -> None:
+        if not (adapter.capabilities & Capability.SCRIPTED_MODEL):
+            pytest.skip(f"{adapter.name} does not declare Capability.SCRIPTED_MODEL")
+
+        compiled = adapter.compile(CANONICAL_FIXTURES["single_agent"])
+        context = AdapterExecutionContext(model_script=("scripted-answer",))
+        for _ in range(2):  # a second run must start from the top of the script
+            result = await call_run(adapter, compiled, "main", "hello", context=context)
+            assert "scripted-answer" in str(result.output)
+
+        with pytest.raises(ScriptExhaustedError):
+            await call_run(
+                adapter,
+                compiled,
+                "main",
+                "hello",
+                context=AdapterExecutionContext(model_script=()),
+            )
 
     @pytest.mark.asyncio
     async def test_round_trip_if_declared(self, adapter: RuntimeAdapter) -> None:

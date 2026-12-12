@@ -9,6 +9,11 @@ TRANSFORMATION-PLAN.md Section 6).
 Declares `Capability.SYNC_EXECUTION` to exercise the conformance suite's
 sync-adapter-still-awaitable check — this adapter's "native" call is a
 plain synchronous function, wrapped for the async contract.
+
+It is also the reference for the observation capabilities:
+`Capability.RUNTIME_EVENTS` (emits workflow and agent events to the sink
+passed to `run()`) and `Capability.SCRIPTED_MODEL` (answers from
+`AdapterExecutionContext.model_script`).
 """
 
 from __future__ import annotations
@@ -16,11 +21,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from pyagent_blueprint.adapter import (
+    AdapterEventType,
     AdapterResult,
     Capability,
     CompiledArtifact,
+    EventEmitter,
     RuntimeAdapter,
     UnknownWorkflowError,
+    get_event_sink,
+    get_execution_context,
 )
 from pyagent_blueprint.adapters.reference._common import (
     diagnose_common_governance,
@@ -49,7 +58,7 @@ class SingleAgentAdapter(RuntimeAdapter):
     """No orchestration at all — one agent, one call, one response."""
 
     name = "single_agent"
-    capabilities = Capability.SYNC_EXECUTION
+    capabilities = Capability.SYNC_EXECUTION | Capability.RUNTIME_EVENTS | Capability.SCRIPTED_MODEL
 
     def compile(self, ir: BlueprintIR) -> CompiledArtifact:
         diagnostics = diagnose_common_governance(ir)
@@ -82,9 +91,26 @@ class SingleAgentAdapter(RuntimeAdapter):
                 f"Unknown workflow '{workflow}'. Available: {list(handle.workflows)}"
             )
         agent_name, prompt = handle.workflows[workflow]
-        # The "native" call is sync; RuntimeAdapter.run() is still async
-        # from the caller's perspective — this adapter does the wrapping.
-        output = _sync_call(agent_name, prompt, input_)
+        events = EventEmitter(get_event_sink(kwargs), workflow)
+        context = get_execution_context(kwargs)
+        script = context.scripted_responses() if context else None
+
+        events.emit(
+            AdapterEventType.WORKFLOW_STARTED,
+            pattern=compiled.intent.get(workflow, ""),
+            agents=[agent_name],
+        )
+        events.emit(AdapterEventType.AGENT_STARTED, agent_name)
+        try:
+            # The "native" call is sync; RuntimeAdapter.run() is still async
+            # from the caller's perspective — this adapter does the wrapping.
+            output = script.next() if script else _sync_call(agent_name, prompt, input_)
+        except Exception as exc:
+            events.emit(AdapterEventType.AGENT_FAILED, agent_name, error=type(exc).__name__)
+            events.emit(AdapterEventType.WORKFLOW_FAILED, error=type(exc).__name__)
+            raise
+        events.emit(AdapterEventType.AGENT_COMPLETED, agent_name)
+        events.emit(AdapterEventType.WORKFLOW_COMPLETED)
         return AdapterResult(output=output, raw={"agent": agent_name})
 
     def supported_patterns(self) -> list[str]:

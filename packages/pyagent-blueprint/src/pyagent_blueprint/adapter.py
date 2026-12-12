@@ -21,13 +21,14 @@ Design constraints (do not violate when adding new adapters):
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from enum import Flag, auto
-from typing import TYPE_CHECKING, Any
+from enum import Flag, StrEnum, auto
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Mapping, Sequence
 
     from pyagent_blueprint.diagnostics import DiagnosticCode
     from pyagent_blueprint.ir import BlueprintIR
@@ -48,6 +49,8 @@ class Capability(Flag):
     SYNC_EXECUTION = auto()  # some SDKs are sync-only
     PARTIAL_WORKFLOW_RUN = auto()  # can run a subset of a workflow (debugging)
     ROUND_TRIP = auto()  # can export back to a BlueprintIR losslessly for shared constructs
+    RUNTIME_EVENTS = auto()  # emits AdapterEvents to the sink passed to run()
+    SCRIPTED_MODEL = auto()  # answers from AdapterExecutionContext.model_script
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,171 @@ class AdapterResult:
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid only
         return f"AdapterResult(output={self.output!r}, usage={self.usage!r})"
+
+
+EVENT_SINK_KWARG = "pyagent_event_sink"
+EXECUTION_CONTEXT_KWARG = "pyagent_execution_context"
+
+
+class AdapterEventType(StrEnum):
+    """Events an adapter declaring `Capability.RUNTIME_EVENTS` emits from `run()`.
+
+    A run is one ``WORKFLOW_STARTED``, any number of agent start/finish
+    pairs, then exactly one of ``WORKFLOW_COMPLETED`` or ``WORKFLOW_FAILED``.
+    """
+
+    WORKFLOW_STARTED = "workflow.started"
+    WORKFLOW_COMPLETED = "workflow.completed"
+    WORKFLOW_FAILED = "workflow.failed"
+    AGENT_STARTED = "agent.started"
+    AGENT_COMPLETED = "agent.completed"
+    AGENT_FAILED = "agent.failed"
+
+
+@dataclass(frozen=True)
+class AdapterEvent:
+    """One thing an adapter observed about its own run.
+
+    Attributes:
+        event_type: Normally an `AdapterEventType` value. Other strings are
+            allowed so an adapter can report native events; consumers must
+            treat unknown types as opaque.
+        sequence: Position within the run, if the adapter numbers events.
+        agent_name: Agent involved, or "".
+        workflow_name: Workflow being run, or "".
+        payload: Event-specific, JSON-compatible data. Keep raw prompts and
+            model output out of it: observers may persist events.
+    """
+
+    event_type: str
+    sequence: int | None = None
+    agent_name: str = ""
+    workflow_name: str = ""
+    payload: dict[str, Any] = field(default_factory=dict)
+
+
+@runtime_checkable
+class AdapterEventSink(Protocol):
+    """Receives `AdapterEvent`s. An exception from `emit` propagates into `run()`."""
+
+    def emit(self, event: AdapterEvent) -> None: ...
+
+
+class ScriptExhaustedError(RuntimeError):
+    """A scripted model was asked for more responses than the script holds."""
+
+
+class ScriptedResponses:
+    """Hands out scripted model responses in order, one per model call.
+
+    Create one per `run()` so that runs never share a position.
+    """
+
+    def __init__(self, responses: Sequence[str], *, repeat_last: bool = False) -> None:
+        self._responses = tuple(responses)
+        self._repeat_last = repeat_last
+        self._position = 0
+
+    @property
+    def calls(self) -> int:
+        return self._position
+
+    def next(self) -> str:
+        if self._position < len(self._responses):
+            response = self._responses[self._position]
+        elif self._repeat_last and self._responses:
+            response = self._responses[-1]
+        else:
+            raise ScriptExhaustedError(
+                f"the model script has {len(self._responses)} response(s) but "
+                f"call {self._position + 1} was made"
+            )
+        self._position += 1
+        return response
+
+
+@dataclass(frozen=True)
+class AdapterExecutionContext:
+    """Optional inputs a harness can give `run()`; adapters use what they support.
+
+    Attributes:
+        model_script: Responses to return from model calls instead of calling
+            a model. Honored only by adapters declaring `Capability.SCRIPTED_MODEL`.
+            An empty script is a script: the first model call fails.
+        repeat_last: Keep returning the last scripted response once exhausted.
+        seed: Seed for any randomness the adapter controls.
+        callbacks: Framework-native callback objects, passed through opaquely
+            by adapters that can use them.
+    """
+
+    model_script: tuple[str, ...] | None = None
+    repeat_last: bool = False
+    seed: int | None = None
+    callbacks: tuple[Any, ...] = ()
+
+    def scripted_responses(self) -> ScriptedResponses | None:
+        """A fresh cursor over the script, or None when there is no script."""
+        if self.model_script is None:
+            return None
+        return ScriptedResponses(self.model_script, repeat_last=self.repeat_last)
+
+
+def get_event_sink(kwargs: Mapping[str, Any]) -> AdapterEventSink | None:
+    """The event sink passed to `run()`, if any.
+
+    Raises:
+        TypeError: If a sink was passed but has no ``emit`` method.
+    """
+    sink = kwargs.get(EVENT_SINK_KWARG)
+    if sink is None:
+        return None
+    if not isinstance(sink, AdapterEventSink):
+        raise TypeError(f"{EVENT_SINK_KWARG} must have an emit(event) method")
+    return sink
+
+
+def get_execution_context(kwargs: Mapping[str, Any]) -> AdapterExecutionContext | None:
+    """The execution context passed to `run()`, if any.
+
+    Raises:
+        TypeError: If something other than an `AdapterExecutionContext` was passed.
+    """
+    context = kwargs.get(EXECUTION_CONTEXT_KWARG)
+    if context is None:
+        return None
+    if not isinstance(context, AdapterExecutionContext):
+        raise TypeError(f"{EXECUTION_CONTEXT_KWARG} must be an AdapterExecutionContext")
+    return context
+
+
+class EventEmitter:
+    """Numbers and forwards events for one `run()`. Does nothing without a sink.
+
+    Typical use inside an adapter::
+
+        events = EventEmitter(get_event_sink(kwargs), workflow)
+        events.emit(AdapterEventType.WORKFLOW_STARTED, pattern="pipeline")
+    """
+
+    def __init__(self, sink: AdapterEventSink | None, workflow_name: str) -> None:
+        self._sink = sink
+        self._workflow_name = workflow_name
+        self._sequence = 0
+
+    def emit(
+        self, event_type: AdapterEventType | str, agent_name: str = "", **payload: Any
+    ) -> None:
+        if self._sink is None:
+            return
+        event = AdapterEvent(
+            event_type=str(event_type),
+            sequence=self._sequence,
+            agent_name=agent_name,
+            workflow_name=self._workflow_name,
+            payload=payload,
+        )
+        self._sequence += 1
+        self._sink.emit(event)
 
 
 class UnknownWorkflowError(Exception):
@@ -172,6 +340,52 @@ class RuntimeAdapter(ABC):
         Agent Spec bridge) override this.
         """
         raise NotImplementedError(f"{self.name} does not declare Capability.ROUND_TRIP")
+
+
+def accepted_observation_arguments(adapter: RuntimeAdapter) -> frozenset[str]:
+    """Which of the reserved `run()` keyword arguments this adapter accepts.
+
+    Adapters written before observation existed may take no ``**kwargs``;
+    passing them an unknown keyword would raise `TypeError`.
+    """
+    try:
+        parameters = inspect.signature(adapter.run).parameters
+    except (TypeError, ValueError):
+        return frozenset()
+    reserved = {EVENT_SINK_KWARG, EXECUTION_CONTEXT_KWARG}
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
+        return frozenset(reserved)
+    return frozenset(
+        name
+        for name in reserved
+        if name in parameters
+        and parameters[name].kind
+        in (inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    )
+
+
+async def call_run(
+    adapter: RuntimeAdapter,
+    compiled: CompiledArtifact,
+    workflow: str,
+    input_: str,
+    *,
+    event_sink: AdapterEventSink | None = None,
+    context: AdapterExecutionContext | None = None,
+    **kwargs: Any,
+) -> AdapterResult:
+    """Run a workflow, passing observation arguments only where they are accepted.
+
+    An adapter whose `run()` takes no ``**kwargs`` is called without them and
+    simply cannot be observed this way. Use `accepted_observation_arguments`
+    to tell the two cases apart.
+    """
+    accepted = accepted_observation_arguments(adapter)
+    if event_sink is not None and EVENT_SINK_KWARG in accepted:
+        kwargs[EVENT_SINK_KWARG] = event_sink
+    if context is not None and EXECUTION_CONTEXT_KWARG in accepted:
+        kwargs[EXECUTION_CONTEXT_KWARG] = context
+    return await adapter.run(compiled, workflow, input_, **kwargs)
 
 
 class AdapterRegistry:
