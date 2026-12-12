@@ -695,6 +695,37 @@
           "tradeoffs": "Workers must keep leases renewed and send their fencing token when they report results."
         }
       ]
+    },
+    {
+      "id": "pyagent-conformance",
+      "pypi": "pyagent-conformance",
+      "install": "pip install pyagent-conformance",
+      "description": "Data contracts for behavioral conformance between agent runtimes: normalized events, evidence bundles and deterministic digests. Not yet published to PyPI; it does not run scenarios yet.",
+      "docs": "https://github.com/pyagent-core/pyagent/tree/main/packages/pyagent-conformance",
+      "capabilities": [
+        {
+          "id": "EvidenceBundle",
+          "summary": "One runtime's normalized events for one scenario, with an order-independent canonical digest.",
+          "use_when": [
+            "You need to compare what two agent runtimes did, not the text they produced"
+          ],
+          "avoid_when": [
+            "You want to score model output quality"
+          ],
+          "tradeoffs": "Only as complete as what the producer records; there are no probes yet."
+        },
+        {
+          "id": "ControlEvent",
+          "summary": "Closed pyagent/control/v1 vocabulary covering lifecycle, authority, effects, recovery and faults.",
+          "use_when": [
+            "Writing a producer of runtime evidence"
+          ],
+          "avoid_when": [
+            "You only need timing and token traces; use pyagent-trace"
+          ],
+          "tradeoffs": "Vendor-specific events must be attached rather than added to the vocabulary."
+        }
+      ]
     }
   ]
 }

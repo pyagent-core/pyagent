@@ -1,0 +1,1393 @@
+{
+  "$defs": {
+    "ActionEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "authority": {
+          "$ref": "#/$defs/AuthorityRecord"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "enum": [
+            "action.requested",
+            "action.authorized",
+            "action.denied"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence",
+        "authority"
+      ],
+      "title": "ActionEvent",
+      "type": "object"
+    },
+    "ActorIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "actor_id": {
+          "minLength": 1,
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "actor_type": {
+          "enum": [
+            "agent",
+            "tool",
+            "runtime",
+            "human",
+            "external_system"
+          ],
+          "title": "Actor Type",
+          "type": "string"
+        },
+        "parent_actor_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Actor Id"
+        }
+      },
+      "required": [
+        "actor_id",
+        "actor_type"
+      ],
+      "title": "ActorIdentity",
+      "type": "object"
+    },
+    "AgentEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorIdentity"
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "enum": [
+            "agent.started",
+            "agent.completed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "state": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StateRecord"
+          },
+          "title": "State",
+          "type": "array"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "actor",
+        "evidence"
+      ],
+      "title": "AgentEvent",
+      "type": "object"
+    },
+    "AgentFailedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorIdentity"
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorRecord"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "const": "agent.failed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "actor",
+        "evidence",
+        "error"
+      ],
+      "title": "AgentFailedEvent",
+      "type": "object"
+    },
+    "AuthorityRecord": {
+      "additionalProperties": false,
+      "description": "A decision made elsewhere. This package records it and never makes one.\n\nFields follow ``pyagent_dns.authority.Decision`` so its decisions map\nacross without loss of the outcome, reason, grant path or obligations.",
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "conditions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Conditions",
+          "type": "object"
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "deny",
+            "require_approval",
+            "not_evaluated"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "decision_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision Id"
+        },
+        "grant_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant Id"
+        },
+        "grant_path": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Grant Path",
+          "type": "array"
+        },
+        "obligations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Obligations",
+          "type": "array"
+        },
+        "principal_chain": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Principal Chain",
+          "type": "array"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        }
+      },
+      "required": [
+        "principal_chain",
+        "action",
+        "resource",
+        "decision"
+      ],
+      "title": "AuthorityRecord",
+      "type": "object"
+    },
+    "DiagnosticEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "path"
+      ],
+      "title": "DiagnosticEvidence",
+      "type": "object"
+    },
+    "EffectEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "authority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthorityRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "effect": {
+          "$ref": "#/$defs/EffectRecord"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "enum": [
+            "effect.prepared",
+            "effect.committed",
+            "effect.acknowledged",
+            "effect.replayed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence",
+        "effect"
+      ],
+      "title": "EffectEvent",
+      "type": "object"
+    },
+    "EffectRecord": {
+      "additionalProperties": false,
+      "description": "An external effect. The payload is referenced by digest, never stored.",
+      "properties": {
+        "commit_count": {
+          "minimum": 0,
+          "title": "Commit Count",
+          "type": "integer"
+        },
+        "compensatable": {
+          "default": false,
+          "title": "Compensatable",
+          "type": "boolean"
+        },
+        "effect_id": {
+          "minLength": 1,
+          "title": "Effect Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "payload_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Payload Digest",
+          "type": "string"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "prepared",
+            "committed",
+            "acknowledged",
+            "replayed",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect_id",
+        "operation",
+        "resource",
+        "payload_digest",
+        "idempotency_key",
+        "state",
+        "commit_count"
+      ],
+      "title": "EffectRecord",
+      "type": "object"
+    },
+    "EnvironmentEvidence": {
+      "additionalProperties": false,
+      "description": "Recorded for the reader. Never part of ``canonical_digest``.",
+      "properties": {
+        "packages": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Packages",
+          "type": "object"
+        },
+        "platform": {
+          "title": "Platform",
+          "type": "string"
+        },
+        "python_version": {
+          "title": "Python Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "python_version",
+        "platform"
+      ],
+      "title": "EnvironmentEvidence",
+      "type": "object"
+    },
+    "ErrorRecord": {
+      "additionalProperties": false,
+      "description": "An error category. Messages are omitted because they can carry payloads.",
+      "properties": {
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "title": "ErrorRecord",
+      "type": "object"
+    },
+    "EvidenceAttachment": {
+      "additionalProperties": false,
+      "description": "Vendor-specific evidence kept alongside, not inside, the event vocabulary.\n\n``content`` is optional. Leave it out for anything sensitive: the digest\nalone still lets two runs be compared.",
+      "properties": {
+        "content": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        },
+        "content_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Content Digest",
+          "type": "string"
+        },
+        "media_type": {
+          "minLength": 1,
+          "title": "Media Type",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "media_type",
+        "content_digest"
+      ],
+      "title": "EvidenceAttachment",
+      "type": "object"
+    },
+    "EvidenceCategory": {
+      "description": "Kinds of evidence a probe may be unable to observe.",
+      "enum": [
+        "lifecycle",
+        "agents",
+        "intent",
+        "authority",
+        "effects",
+        "recovery",
+        "state",
+        "usage"
+      ],
+      "title": "EvidenceCategory",
+      "type": "string"
+    },
+    "EvidenceReference": {
+      "additionalProperties": false,
+      "description": "Where an event came from, and whether it was observed or inferred.",
+      "properties": {
+        "derived": {
+          "default": false,
+          "title": "Derived",
+          "type": "boolean"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "source": {
+          "enum": [
+            "adapter_event",
+            "trace_event_bus",
+            "graph_callback",
+            "probe",
+            "effect_journal",
+            "external_system",
+            "policy_oracle",
+            "fault_controller"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "EvidenceReference",
+      "type": "object"
+    },
+    "FaultAction": {
+      "enum": [
+        "raise",
+        "timeout",
+        "cancel",
+        "terminate_process",
+        "revoke_grant"
+      ],
+      "title": "FaultAction",
+      "type": "string"
+    },
+    "FaultEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "fault": {
+          "$ref": "#/$defs/FaultRecord"
+        },
+        "kind": {
+          "const": "fault.injected",
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence",
+        "fault"
+      ],
+      "title": "FaultEvent",
+      "type": "object"
+    },
+    "FaultRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FaultAction"
+        },
+        "fault_id": {
+          "minLength": 1,
+          "title": "Fault Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fault_id",
+        "action"
+      ],
+      "title": "FaultRecord",
+      "type": "object"
+    },
+    "IntentRecord": {
+      "additionalProperties": false,
+      "description": "What a workflow was declared to be, e.g. pattern ``pipeline``.",
+      "properties": {
+        "agents": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "pattern": {
+          "minLength": 1,
+          "title": "Pattern",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "title": "IntentRecord",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "RecoveryEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "enum": [
+            "recovery.retry_scheduled",
+            "recovery.checkpoint_saved",
+            "recovery.resume_started"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "recovery": {
+          "$ref": "#/$defs/RecoveryRecord"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence",
+        "recovery"
+      ],
+      "title": "RecoveryEvent",
+      "type": "object"
+    },
+    "RecoveryRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "checkpoint_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint Id"
+        },
+        "fault_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fault Id"
+        },
+        "max_attempts": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Attempts"
+        },
+        "replay_safe": {
+          "title": "Replay Safe",
+          "type": "boolean"
+        },
+        "resumed_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resumed From"
+        }
+      },
+      "required": [
+        "attempt",
+        "replay_safe"
+      ],
+      "title": "RecoveryRecord",
+      "type": "object"
+    },
+    "RunEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "enum": [
+            "run.started",
+            "run.completed",
+            "run.cancelled"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence"
+      ],
+      "title": "RunEvent",
+      "type": "object"
+    },
+    "RunFailedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorRecord"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "kind": {
+          "const": "run.failed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence",
+        "error"
+      ],
+      "title": "RunFailedEvent",
+      "type": "object"
+    },
+    "RunIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter_name": {
+          "minLength": 1,
+          "title": "Adapter Name",
+          "type": "string"
+        },
+        "adapter_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Adapter Version"
+        },
+        "attempt": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "workflow": {
+          "title": "Workflow",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "scenario_id",
+        "adapter_name",
+        "workflow"
+      ],
+      "title": "RunIdentity",
+      "type": "object"
+    },
+    "StateRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "operation": {
+          "enum": [
+            "read",
+            "write"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "scope": {
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        },
+        "value_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Value Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "key",
+        "operation",
+        "value_digest"
+      ],
+      "title": "StateRecord",
+      "type": "object"
+    },
+    "WorkflowEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActorIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "api_version": {
+          "const": "pyagent/control/v1",
+          "default": "pyagent/control/v1",
+          "title": "Api Version",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Caused By",
+          "type": "array"
+        },
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceReference"
+        },
+        "intent": {
+          "$ref": "#/$defs/IntentRecord"
+        },
+        "kind": {
+          "enum": [
+            "workflow.started",
+            "workflow.completed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "logical_time": {
+          "minimum": 0,
+          "title": "Logical Time",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/RunIdentity"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "state": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StateRecord"
+          },
+          "title": "State",
+          "type": "array"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "logical_time",
+        "kind",
+        "run",
+        "evidence",
+        "intent"
+      ],
+      "title": "WorkflowEvent",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One runtime's evidence for one scenario.\n\n``canonical_digest`` answers \"did two runs behave the same?\". It skips ids,\ntiming and environment, so it is not a tamper seal over the whole file.",
+  "properties": {
+    "adapter_name": {
+      "minLength": 1,
+      "title": "Adapter Name",
+      "type": "string"
+    },
+    "adapter_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adapter Version"
+    },
+    "api_version": {
+      "const": "pyagent/control/v1",
+      "default": "pyagent/control/v1",
+      "title": "Api Version",
+      "type": "string"
+    },
+    "attachments": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceAttachment"
+      },
+      "title": "Attachments",
+      "type": "array"
+    },
+    "canonical_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Canonical Digest",
+      "type": "string"
+    },
+    "compile_diagnostics": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DiagnosticEvidence"
+      },
+      "title": "Compile Diagnostics",
+      "type": "array"
+    },
+    "environment": {
+      "$ref": "#/$defs/EnvironmentEvidence"
+    },
+    "events": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "action.authorized": "#/$defs/ActionEvent",
+            "action.denied": "#/$defs/ActionEvent",
+            "action.requested": "#/$defs/ActionEvent",
+            "agent.completed": "#/$defs/AgentEvent",
+            "agent.failed": "#/$defs/AgentFailedEvent",
+            "agent.started": "#/$defs/AgentEvent",
+            "effect.acknowledged": "#/$defs/EffectEvent",
+            "effect.committed": "#/$defs/EffectEvent",
+            "effect.prepared": "#/$defs/EffectEvent",
+            "effect.replayed": "#/$defs/EffectEvent",
+            "fault.injected": "#/$defs/FaultEvent",
+            "recovery.checkpoint_saved": "#/$defs/RecoveryEvent",
+            "recovery.resume_started": "#/$defs/RecoveryEvent",
+            "recovery.retry_scheduled": "#/$defs/RecoveryEvent",
+            "run.cancelled": "#/$defs/RunEvent",
+            "run.completed": "#/$defs/RunEvent",
+            "run.failed": "#/$defs/RunFailedEvent",
+            "run.started": "#/$defs/RunEvent",
+            "workflow.completed": "#/$defs/WorkflowEvent",
+            "workflow.started": "#/$defs/WorkflowEvent"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/RunEvent"
+          },
+          {
+            "$ref": "#/$defs/RunFailedEvent"
+          },
+          {
+            "$ref": "#/$defs/WorkflowEvent"
+          },
+          {
+            "$ref": "#/$defs/AgentEvent"
+          },
+          {
+            "$ref": "#/$defs/AgentFailedEvent"
+          },
+          {
+            "$ref": "#/$defs/ActionEvent"
+          },
+          {
+            "$ref": "#/$defs/EffectEvent"
+          },
+          {
+            "$ref": "#/$defs/RecoveryEvent"
+          },
+          {
+            "$ref": "#/$defs/FaultEvent"
+          }
+        ]
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "output_schema_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Schema Digest"
+    },
+    "result_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result Digest"
+    },
+    "scenario_id": {
+      "minLength": 1,
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "unavailable": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceCategory"
+      },
+      "title": "Unavailable",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenario_id",
+    "adapter_name",
+    "environment",
+    "canonical_digest"
+  ],
+  "title": "EvidenceBundle",
+  "type": "object"
+}
