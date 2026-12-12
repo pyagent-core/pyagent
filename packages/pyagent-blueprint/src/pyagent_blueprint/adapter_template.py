@@ -87,10 +87,13 @@ class {class_name}(RuntimeAdapter):
         """
         raise NotImplementedError("TODO: implement compile() for {framework_name}")
 
-    async def run(self, artifact: CompiledArtifact, workflow: str, input_: str) -> AdapterResult:
+    async def run(
+        self, artifact: CompiledArtifact, workflow: str, input_: str, **kwargs: Any
+    ) -> AdapterResult:
         """Execute the given workflow. Must raise `UnknownWorkflowError`
         (not a raw KeyError/AttributeError) for an unresolvable workflow
-        name."""
+        name. Keep `**kwargs`: harnesses may pass optional arguments such as
+        `pyagent_event_sink` (see `Capability.RUNTIME_EVENTS`)."""
         raise NotImplementedError("TODO: implement run() for {framework_name}")
 '''
 
@@ -136,7 +139,8 @@ Fill in `src/{module_name}/adapter.py`:
 
 Declare only the `Capability` flags you actually implement
 (`STREAMING`, `NATIVE_TOOL_CALLING`, `SYNC_EXECUTION`,
-`PARTIAL_WORKFLOW_RUN`, `ROUND_TRIP`) — everything else stays optional.
+`PARTIAL_WORKFLOW_RUN`, `ROUND_TRIP`, `RUNTIME_EVENTS`, `SCRIPTED_MODEL`) —
+everything else stays optional.
 
 ## Prove it
 

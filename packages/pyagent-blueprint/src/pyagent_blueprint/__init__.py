@@ -1,13 +1,24 @@
 """PyAgent Blueprint — declarative YAML specs for multi-agent LLM systems."""
 
 from pyagent_blueprint.adapter import (
+    AdapterEvent,
+    AdapterEventSink,
+    AdapterEventType,
+    AdapterExecutionContext,
     AdapterRegistry,
     AdapterResult,
     Capability,
     CompiledArtifact,
     CompileDiagnostic,
+    EventEmitter,
     RuntimeAdapter,
+    ScriptedResponses,
+    ScriptExhaustedError,
     UnknownWorkflowError,
+    accepted_observation_arguments,
+    call_run,
+    get_event_sink,
+    get_execution_context,
 )
 from pyagent_blueprint.adapter_template import render_adapter_template, write_adapter_template
 from pyagent_blueprint.compiler import BlueprintCompiler, CompilationError
@@ -39,6 +50,10 @@ from pyagent_blueprint.validator import BlueprintValidator, IssueSeverity, Valid
 
 __all__ = [
     "BLUEPRINT_IR_META_SCHEMA",
+    "AdapterEvent",
+    "AdapterEventSink",
+    "AdapterEventType",
+    "AdapterExecutionContext",
     "AdapterRegistry",
     "AdapterResult",
     "AgentSpec",
@@ -61,6 +76,7 @@ __all__ = [
     "CompiledArtifact",
     "ContextConfigSpec",
     "ContractSpec",
+    "EventEmitter",
     "IssueSeverity",
     "MetadataSpec",
     "ObservabilitySpec",
@@ -69,12 +85,18 @@ __all__ = [
     "ProviderBindingSpec",
     "RuntimeAdapter",
     "RuntimeGraph",
+    "ScriptExhaustedError",
+    "ScriptedResponses",
     "TestResult",
     "UnknownWorkflowError",
     "ValidationIssue",
     "WorkflowSpec",
+    "accepted_observation_arguments",
     "blueprint_contracts_json_schema",
+    "call_run",
     "contract_json_schema",
+    "get_event_sink",
+    "get_execution_context",
     "load_blueprint",
     "load_blueprint_from_str",
     "package_blueprint",
