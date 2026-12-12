@@ -103,7 +103,9 @@ class LangGraphAdapter(RuntimeAdapter):
             handle=LangGraphHandle(apps), diagnostics=diagnostics, intent=intent
         )
 
-    async def run(self, artifact: CompiledArtifact, workflow: str, input_: str) -> AdapterResult:
+    async def run(
+        self, artifact: CompiledArtifact, workflow: str, input_: str, **kwargs: Any
+    ) -> AdapterResult:
         handle: LangGraphHandle = artifact.handle
         app = handle.apps.get(workflow)
         if app is None:
@@ -116,7 +118,7 @@ class LangGraphAdapter(RuntimeAdapter):
             usage={"nodes_executed": len(final_state["trace"])},
         )
 
-    async def stream(self, artifact: CompiledArtifact, workflow: str, input_: str):
+    async def stream(self, artifact: CompiledArtifact, workflow: str, input_: str, **kwargs: Any):
         handle: LangGraphHandle = artifact.handle
         app = handle.apps.get(workflow)
         if app is None:

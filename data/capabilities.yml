@@ -28,7 +28,7 @@ packages:
         install: pip install "pyagent-blueprint[pyagent]"
       - id: single_agent
         execution_model: Degenerate no-orchestration case
-        capability: SYNC_EXECUTION
+        capability: SYNC_EXECUTION, RUNTIME_EVENTS, SCRIPTED_MODEL
         install: pip install pyagent-blueprint
       - id: sequential_chain
         execution_model: Strict linear pipeline

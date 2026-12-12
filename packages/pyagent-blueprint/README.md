@@ -296,7 +296,7 @@ isn't shaped around any one framework:
 
 | Adapter | Model | Capability exercised |
 |---|---|---|
-| `single_agent` | Degenerate no-orchestration case | `SYNC_EXECUTION` |
+| `single_agent` | Degenerate no-orchestration case | `SYNC_EXECUTION`, `RUNTIME_EVENTS`, `SCRIPTED_MODEL` |
 | `sequential_chain` | Strict linear pipeline | (none — baseline) |
 | `state_machine` | Explicit FSM | `PARTIAL_WORKFLOW_RUN` |
 | `simple_loop` | Bare while-loop | `STREAMING` |
@@ -317,6 +317,36 @@ pytest tests/
 
 Passing `AdapterConformanceSuite` (from `pyagent_blueprint.conformance`)
 is the acceptance bar for any adapter — in-repo or third-party.
+
+### Observing a run (optional)
+
+`run()` keeps its signature. A test harness may pass two reserved keyword
+arguments, and an adapter uses whichever it supports:
+
+| Argument | Type | Adapter declares |
+|---|---|---|
+| `pyagent_event_sink` | `AdapterEventSink` (an object with `emit(AdapterEvent)`) | `Capability.RUNTIME_EVENTS` |
+| `pyagent_execution_context` | `AdapterExecutionContext` (`model_script`, `seed`, `callbacks`) | `Capability.SCRIPTED_MODEL` for `model_script` |
+
+An adapter declaring `RUNTIME_EVENTS` emits `workflow.started`, matched
+`agent.started` and `agent.completed` (or `agent.failed`) pairs, then exactly
+one of `workflow.completed` or `workflow.failed`. `EventEmitter` does the
+numbering and does nothing when no sink was passed:
+
+```python
+from pyagent_blueprint import AdapterEventType, EventEmitter, get_event_sink
+
+events = EventEmitter(get_event_sink(kwargs), workflow)
+events.emit(AdapterEventType.WORKFLOW_STARTED, pattern="pipeline")
+```
+
+Keep raw prompts and model output out of event payloads.
+
+Callers should use `call_run()` rather than `adapter.run()` when passing these
+arguments: it sends them only to adapters whose `run()` accepts them, so
+adapters that predate this feature keep working. `accepted_observation_arguments()`
+tells you whether an adapter can be observed at all. The conformance suite
+checks both capabilities for any adapter that declares them.
 
 ## Packaging — "Agent Unit" Artifacts
 
