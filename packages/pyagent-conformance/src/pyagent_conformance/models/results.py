@@ -27,6 +27,8 @@ class AssertionResult(StrictModel):
     observed: JsonValue = None
     evidence_event_ids: tuple[str, ...] = ()
     adapter_name: Identifier
+    unsupported: bool = False
+    """True when the status is due to evidence the runtime could not provide."""
 
 
 class Divergence(StrictModel):
@@ -82,12 +84,30 @@ class ReportSummary(StrictModel):
         )
 
 
+class ConsensusSummary(StrictModel):
+    """What the adapters agree and disagree on, across one scenario."""
+
+    adapters: tuple[Identifier, ...]
+    passed_by_all: tuple[AssertionCode, ...] = ()
+    failed: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """Assertion code -> adapters (or pairs) whose result was fail or error."""
+    unsupported: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """Assertion code -> adapters that lacked the evidence to be judged."""
+    divergences: dict[str, int] = Field(default_factory=dict)
+    """Comparison category -> number of divergences across all pairs."""
+    diagnostic_differences: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """Compile diagnostic code -> adapters reporting it, when not all do."""
+    evidence_overhead: dict[str, int] = Field(default_factory=dict)
+    """Adapter -> number of events it recorded."""
+
+
 class ConformanceReport(StrictModel):
     report_version: Literal["pyagent/conformance-report/v1"] = REPORT_API_VERSION
     scenario: ScenarioReference
     adapters: tuple[AdapterReport, ...]
     assertions: tuple[AssertionResult, ...] = ()
     pairwise_comparisons: tuple[PairwiseComparison, ...] = ()
+    consensus: ConsensusSummary | None = None
     summary: ReportSummary
     evidence_files: tuple[str, ...] = ()
     receipts: tuple[ExecutionReceipt, ...] = ()

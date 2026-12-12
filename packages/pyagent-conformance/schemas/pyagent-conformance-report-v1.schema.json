@@ -93,6 +93,11 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "unsupported": {
+          "default": false,
+          "title": "Unsupported",
+          "type": "boolean"
         }
       },
       "required": [
@@ -102,6 +107,78 @@
         "adapter_name"
       ],
       "title": "AssertionResult",
+      "type": "object"
+    },
+    "ConsensusSummary": {
+      "additionalProperties": false,
+      "description": "What the adapters agree and disagree on, across one scenario.",
+      "properties": {
+        "adapters": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Adapters",
+          "type": "array"
+        },
+        "diagnostic_differences": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Diagnostic Differences",
+          "type": "object"
+        },
+        "divergences": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Divergences",
+          "type": "object"
+        },
+        "evidence_overhead": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Evidence Overhead",
+          "type": "object"
+        },
+        "failed": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Failed",
+          "type": "object"
+        },
+        "passed_by_all": {
+          "default": [],
+          "items": {
+            "pattern": "^CONF-[A-Z]{3}-\\d{3}$",
+            "type": "string"
+          },
+          "title": "Passed By All",
+          "type": "array"
+        },
+        "unsupported": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Unsupported",
+          "type": "object"
+        }
+      },
+      "required": [
+        "adapters"
+      ],
+      "title": "ConsensusSummary",
       "type": "object"
     },
     "Divergence": {
@@ -356,6 +433,17 @@
       },
       "title": "Assertions",
       "type": "array"
+    },
+    "consensus": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConsensusSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "evidence_files": {
       "default": [],

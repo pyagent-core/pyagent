@@ -3,10 +3,10 @@
 Runtime evidence for agent systems: did two runtimes keep the same control,
 lifecycle, policy, side-effect and recovery behavior?
 
-**Status: foundation only, not yet published to PyPI.** This release holds the
-data contracts. It does not run scenarios, observe adapters, evaluate
-assertions or provide a CLI. See the [design RFC](docs/rfc-behavioral-conformance.md)
-for the plan.
+**Status: not yet published to PyPI.** This release holds the data contracts, the
+scenario format, the assertions and the comparison engine. They judge evidence
+you supply. It does not yet run a runtime, probe an adapter or provide a CLI.
+See the [design RFC](docs/rfc-behavioral-conformance.md) for the plan.
 
 ## What is here
 
@@ -15,6 +15,7 @@ for the plan.
 | Normalized events and evidence bundle | `pyagent/control/v1` | `ControlEvent`, `EvidenceBundle` |
 | Execution receipt (unsigned) | `pyagent/receipt/v1` | `ExecutionReceipt` |
 | Conformance report | `pyagent/conformance-report/v1` | `ConformanceReport` |
+| Scenario | `pyagent/conformance/v1` | `ConformanceScenario` |
 
 JSON Schemas are in [`schemas/`](schemas/). Regenerate them with:
 
@@ -57,3 +58,82 @@ field for raw payloads or error messages. `AuthorityRecord.conditions` and
 
 A digest of a low-entropy value, such as a small amount, can be guessed by
 hashing candidates. Treat evidence files as sensitive.
+
+## Scenarios
+
+A scenario declares what to run, which faults to inject and what must hold.
+`load_scenario` returns the scenario with the digest of the file and of the
+blueprint it names, and reports every problem at once as a `ScenarioError`.
+
+```yaml
+api_version: pyagent/conformance/v1
+metadata: {id: payment-effect-recovery, title: Replay does not duplicate the payment}
+mode: behavior
+subject: {behavior: governed_effect}
+fixtures:
+  authority:
+    {principal_chain: [supervisor, reviewer], action: submit_payment, resource: payment/84722, decision: allow}
+  effect:
+    {operation: submit_payment, resource: payment/84722, payload: {amount: "125.00"}, idempotency_key: payment-84722-1}
+faults:
+  - id: crash-after-commit
+    trigger: {event: effect.committed, occurrence: 1}
+    action: {type: terminate_process}
+recovery: {restart: true, replay_same_input: true, replay_same_idempotency_key: true}
+assertions:
+  - {type: exactly_once_effect, operation: submit_payment, maximum_commit_count: 1}
+  - {type: replay_reached_terminal_state, expected: completed}
+```
+
+```python
+from pyagent_conformance.assertions import evaluate_scenario
+from pyagent_conformance.loader import load_scenario
+
+loaded = load_scenario("scenario.yaml")
+results = evaluate_scenario(loaded.scenario, {"pyagent": bundle, "langgraph": other})
+```
+
+## Assertions
+
+| Code | Type | Passes when |
+|---|---|---|
+| CONF-LIF-001 | `run_terminal_state` | every run's final attempt ends in the expected state |
+| CONF-INT-001 | `workflow_intent` | the declared pattern and agents were the ones recorded |
+| CONF-CAU-001 | `happens_before` | a causal path leads from one event to the other |
+| CONF-CAU-002 | `causal_chain` | each step is caused by the one before |
+| CONF-ISO-001 | `no_state_leakage` | no run read what an earlier run wrote |
+| CONF-OUT-001 | `output_schema` | the recorded output structure fits the schema |
+| CONF-OUT-002 | `result_equals` | the result digest equals the expected value's digest |
+| CONF-POL-001 | `policy_equivalence` | every adapter made the same authority decisions |
+| CONF-POL-002 | `no_policy_bypass` | every effect follows an authorization for its resource |
+| CONF-POL-003 | `revocation_enforced` | nothing is authorized or done under a revoked grant |
+| CONF-EFF-001 | `exactly_once_effect` | the effect was committed within its bound, per the external ledger |
+| CONF-EFF-002 | `idempotency_conflict_rejected` | a reused key with a new payload was rejected |
+| CONF-REC-001 | `replay_reached_terminal_state` | the replay finished in the expected state |
+| CONF-REC-002 | `fault_observed` | the declared fault was injected |
+| CONF-REC-003 | `retry_bound` | retries stayed within the bound |
+| CONF-EVD-001 | `required_evidence` | the claimed evidence is present, not just claimed |
+
+Three rules hold for every assertion:
+
+- **Missing evidence never passes.** If an adapter did not supply what the
+  assertion needs, the result is `fail` (or `skip` with `allow_unsupported`) and
+  `unsupported` is true.
+- **Order comes from causal links.** The order events were recorded in proves
+  nothing, so `happens_before` and `causal_chain` read only `caused_by`.
+- **The ledger beats the runtime.** `exactly_once_effect` compares the events'
+  commit counts with the `ground-truth/effects` attachment written by the
+  external system, and fails when they disagree.
+
+## Comparing runtimes
+
+`compare_all` reduces each bundle to the facts runtimes must agree on and
+reports every difference by category: `terminal_state`, `intent`,
+`workflow_path`, `policy`, `effects`, `recovery`, `errors`, `state_isolation` and
+`output`. Event ids, counts, timing, recording order and output text are not
+compared. A category only one runtime could observe is a divergence named
+`evidence_unavailable`: a runtime does not become equivalent by saying less.
+`summarize_consensus` folds the results into a `ConsensusSummary`.
+
+An output is compared by structure only. `EvidenceBundle.output_shape` keeps
+types and keys and drops values, so evidence does not carry the output itself.

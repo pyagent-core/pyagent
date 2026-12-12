@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pyagent_conformance.models import ConformanceReport, EvidenceBundle, ExecutionReceipt
+from pyagent_conformance.models.scenario import ConformanceScenario
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 
 SCHEMAS: dict[str, tuple[str, type[BaseModel]]] = {
     "control": ("pyagent-control-v1.schema.json", EvidenceBundle),
+    "scenario": ("pyagent-conformance-v1.schema.json", ConformanceScenario),
     "receipt": ("pyagent-receipt-v1.schema.json", ExecutionReceipt),
     "report": ("pyagent-conformance-report-v1.schema.json", ConformanceReport),
 }

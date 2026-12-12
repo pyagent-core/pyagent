@@ -31,4 +31,22 @@ def test_write_then_check(tmp_path: Path) -> None:
 def test_bad_invocations() -> None:
     assert main([]) == 2
     with pytest.raises(ValueError, match="unknown schema kind"):
-        generate_schema("scenario")
+        generate_schema("nonsense")
+
+
+def test_scenario_schema_lists_every_assertion_type() -> None:
+    from pyagent_conformance.assertions import assertion_codes
+
+    schema = generate_schema("scenario")
+    names = {
+        branch["properties"]["type"]["const"]
+        for branch in schema["$defs"].values()
+        if "type" in branch.get("properties", {}) and "const" in branch["properties"]["type"]
+    }
+    assert set(assertion_codes()) <= names
+
+
+def test_scenario_schema_accepts_the_output_schema_alias() -> None:
+    schema = generate_schema("scenario")
+    definition = next(d for name, d in schema["$defs"].items() if name.endswith("OutputSchema"))
+    assert "schema" in definition["properties"]

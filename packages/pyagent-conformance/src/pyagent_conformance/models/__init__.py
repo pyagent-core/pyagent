@@ -4,6 +4,7 @@ from pyagent_conformance.models.base import (
     CONTROL_API_VERSION,
     RECEIPT_API_VERSION,
     REPORT_API_VERSION,
+    SCENARIO_API_VERSION,
     StrictModel,
 )
 from pyagent_conformance.models.control import (
@@ -47,6 +48,7 @@ from pyagent_conformance.models.results import (
     AssertionResult,
     AssertionStatus,
     ConformanceReport,
+    ConsensusSummary,
     Divergence,
     PairwiseComparison,
     ReportSummary,
@@ -58,6 +60,7 @@ __all__ = [
     "CONTROL_EVENT",
     "RECEIPT_API_VERSION",
     "REPORT_API_VERSION",
+    "SCENARIO_API_VERSION",
     "ActionEvent",
     "ActorIdentity",
     "AdapterReport",
@@ -68,6 +71,7 @@ __all__ = [
     "AuthorityDecision",
     "AuthorityRecord",
     "ConformanceReport",
+    "ConsensusSummary",
     "ControlEvent",
     "DiagnosticEvidence",
     "Divergence",
