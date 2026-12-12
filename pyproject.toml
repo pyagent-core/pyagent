@@ -19,6 +19,7 @@ members = [
     "packages/pyagent-all",
     "packages/pyagent-dns",
     "packages/pyagent-swarm",
+    "packages/pyagent-conformance",
 ]
 
 [tool.ruff]

@@ -50,6 +50,7 @@ jobs:
           pip install -e "packages/pyagent-studio[dev]"
           pip install -e packages/pyagent-dns
           pip install -e packages/pyagent-swarm
+          pip install -e "packages/pyagent-conformance[dev]"
       - run: python -m pytest packages/ -v --tb=short
 
   # ── Stage 3a: Benchmark ──────────────────────────────────────────────────────
