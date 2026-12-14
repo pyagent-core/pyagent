@@ -4,9 +4,9 @@ Runtime evidence for agent systems: did two runtimes keep the same control,
 lifecycle, policy, side-effect and recovery behavior?
 
 **Status: not yet published to PyPI.** This release holds the data contracts, the
-scenario format, the assertions and the comparison engine. They judge evidence
-you supply. It does not yet run a runtime, probe an adapter or provide a CLI.
-See the [design RFC](docs/rfc-behavioral-conformance.md) for the plan.
+scenario format, the assertions, the comparison engine and the runtime fixtures.
+It has no runner yet: it does not probe an adapter or provide a CLI. See the
+[design RFC](docs/rfc-behavioral-conformance.md) for the plan.
 
 ## What is here
 
@@ -137,3 +137,48 @@ compared. A category only one runtime could observe is a divergence named
 
 An output is compared by structure only. `EvidenceBundle.output_shape` keeps
 types and keys and drops values, so evidence does not carry the output itself.
+
+## Runtime fixtures
+
+`pyagent_conformance.runtime` is the equipment a runtime is run against. None of
+it calls a model, a network or a real policy engine.
+
+| Fixture | What it does |
+|---|---|
+| `EvidenceRecorder` | Appends and fsyncs each event before anything reacts to it; resumes after a restart |
+| `FaultController` | Fires the scenario's faults from the recorder, each at most once, across restarts |
+| `PolicyOracle` | Answers from fixed grants, denies everything else, supports revocation |
+| `EffectJournal` | SQLite memory of effects: `prepared` -> `committed` -> `acknowledged` |
+| `ExternalBank` | A fake external system that applies every submission and keeps its own count |
+| `ScriptedModel` | Returns or raises the next item of a script; keeps digests only |
+| `run_with_restarts` | Runs a target in a child process and restarts it after an injected crash |
+
+A target is a `module:function` that receives `RuntimeDeps`:
+
+```python
+from pathlib import Path
+
+from pyagent_conformance.loader import load_scenario
+from pyagent_conformance.runtime import Workspace, collect_bundle, run_with_restarts
+
+scenario = load_scenario("scenario.yaml").scenario
+workspace = Workspace(Path("payment-run"))
+run = run_with_restarts(scenario, workspace, adapter_name="mine", target="my_runtime:run_payment")
+bundle = collect_bundle(scenario, workspace, adapter_name="mine")
+```
+
+`terminate_process` really ends the interpreter, so it is only allowed inside the
+child process. A restart happens only when the log shows the fault was injected
+and the process ended with its exit code.
+
+### What the fixtures do not cover
+
+- A crash **between** `ExternalBank.submit` and `EffectJournal.commit` leaves the
+  journal saying `prepared` although the effect happened. A crash trigger on
+  `effect.committed` does not exercise that window.
+- Every event recorded after a fault is linked as caused by it. A runtime that
+  records from several concurrent branches while a fault fires can therefore
+  produce different graphs, and digests, between runs.
+
+To measure coverage of code run in the child processes, use coverage 7.10 or
+later with `patch = ["subprocess", "_exit"]`.

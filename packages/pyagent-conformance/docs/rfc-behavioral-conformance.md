@@ -1,6 +1,6 @@
 # RFC: behavioral conformance for PyAgent runtimes
 
-Status: accepted for implementation. The data contracts (PR 1) and the scenario format, assertions and comparison engine (PR 3) exist today. Nothing runs a runtime yet.
+Status: accepted for implementation. The data contracts (PR 1), the scenario format, assertions and comparison engine (PR 3) and the runtime fixtures (PR 4) exist today. There is no runner or probe yet.
 
 ## Problem
 
@@ -92,6 +92,16 @@ timing, recording order, checkpoint counts and output text are excluded. A
 category only one runtime could observe is a divergence named
 `evidence_unavailable`, so a runtime cannot become equivalent by saying less.
 Compile diagnostic differences are reported as information, not divergence.
+
+## Faults and crashes
+
+Faults fire from the evidence recorder, after the triggering event is on disk, so
+a runtime does not have to cooperate and a terminated process loses no evidence.
+The recorder adds each injected fault as a cause of every later event; without
+that a fault would be a side branch and nothing could be shown to follow it.
+Which faults are spent and which grants are revoked are read from the log, so
+both survive a restart. Exactly-once is judged against an external bank that is
+deliberately not idempotent.
 
 ## Compatibility
 

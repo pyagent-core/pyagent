@@ -19,3 +19,7 @@
 - `EvidenceBundle.output_shape`, a values-free structure of the output, replacing
   the caller-supplied `output_schema_digest`, which is now derived.
 - `FaultRecord.grant_id` and `AssertionResult.unsupported`.
+- `pyagent_conformance.runtime`: a fsynced evidence recorder that resumes after a
+  restart, fault injection driven by it, a scripted model, a policy oracle, a
+  SQLite effect journal, a deliberately non-idempotent external bank and a child
+  process harness that restarts a runtime after a real crash.
