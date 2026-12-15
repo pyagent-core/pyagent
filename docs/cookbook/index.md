@@ -39,6 +39,9 @@ graph TD
     account_setup[account_setup]
     faq[faq]
     success[success]
+    verification -->|role_based| account_setup
+    account_setup -->|role_based| faq
+    faq -->|role_based| success
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Customer Support">Customer Support</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Role-Based">Role-Based</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -75,6 +78,9 @@ graph TD
     query[query]
     transform[transform]
     chart[chart]
+    analytics_lead -->|orchestrator_workers| query
+    query -->|orchestrator_workers| transform
+    transform -->|orchestrator_workers| chart
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Data &amp; Analytics">Data &amp; Analytics</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Orchestrator-Workers">Orchestrator-Workers</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -96,6 +102,8 @@ graph TD
     root_cause[root_cause]
     remediation[remediation]
     runbook_writer[runbook_writer]
+    log_analyst -->|pipeline| root_cause
+    root_cause -->|pipeline| remediation
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="DevOps &amp; SRE">DevOps &amp; SRE</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Pipeline">Pipeline</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Human-in-the-Loop">Human-in-the-Loop</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -109,6 +117,10 @@ graph TD
     copywriter[copywriter]
     seo[seo]
     inventory[inventory]
+    launch_lead -->|orchestrator_workers| pricing
+    pricing -->|orchestrator_workers| copywriter
+    copywriter -->|orchestrator_workers| seo
+    seo -->|orchestrator_workers| inventory
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="E-commerce &amp; Retail">E-commerce &amp; Retail</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Orchestrator-Workers">Orchestrator-Workers</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -121,6 +133,8 @@ graph TD
     grader_anthropic[grader_anthropic]
     grader_gemini[grader_gemini]
     grammar_grader[grammar_grader]
+    grader_openai -->|voting| grader_anthropic
+    grader_anthropic -->|voting| grader_gemini
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Education &amp; Training">Education &amp; Training</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Voting">Voting</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -133,6 +147,8 @@ graph TD
     risk_scorer[risk_scorer]
     enrichment[enrichment]
     sar_drafter[sar_drafter]
+    rule_screener -->|pipeline| risk_scorer
+    risk_scorer -->|pipeline| enrichment
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Pipeline">Pipeline</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Human-in-the-Loop">Human-in-the-Loop</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -146,6 +162,10 @@ graph TD
     disclosure_extractor[disclosure_extractor]
     sfdr_scorer[sfdr_scorer]
     controversy[controversy]
+    esg_lead -->|orchestrator_workers| ratings
+    ratings -->|orchestrator_workers| disclosure_extractor
+    disclosure_extractor -->|orchestrator_workers| sfdr_scorer
+    sfdr_scorer -->|orchestrator_workers| controversy
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Orchestrator-Workers">Orchestrator-Workers</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -167,6 +187,9 @@ graph TD
     income_verification[income_verification]
     credit_scoring[credit_scoring]
     approval[approval]
+    document_collection -->|topology| income_verification
+    income_verification -->|topology| credit_scoring
+    credit_scoring -->|topology| approval
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Topology">Topology</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -178,6 +201,8 @@ graph TD
     approve_advocate[approve_advocate]
     decline_advocate[decline_advocate]
     senior_underwriter[senior_underwriter]
+    approve_advocate -->|debate| decline_advocate
+    decline_advocate -->|debate| senior_underwriter
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Debate">Debate</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -211,6 +236,9 @@ graph TD
     risk_profiler[risk_profiler]
     suitability[suitability]
     planner[planner]
+    intake -->|role_based| risk_profiler
+    risk_profiler -->|role_based| suitability
+    suitability -->|role_based| planner
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Role-Based">Role-Based</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -223,6 +251,9 @@ graph TD
     mean_reversion[mean_reversion]
     sentiment[sentiment]
     signal_aggregator[signal_aggregator]
+    momentum -->|fan_out_fan_in| mean_reversion
+    mean_reversion -->|fan_out_fan_in| sentiment
+    sentiment -->|fan_out_fan_in| signal_aggregator
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Fan-Out / Fan-In">Fan-Out / Fan-In</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -235,6 +266,9 @@ graph TD
     market_scanner[market_scanner]
     allocation_strategist[allocation_strategist]
     compliance_checker[compliance_checker]
+    risk_profiler -->|pipeline| market_scanner
+    market_scanner -->|pipeline| allocation_strategist
+    allocation_strategist -->|pipeline| compliance_checker
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Finance &amp; Trading">Finance &amp; Trading</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Pipeline">Pipeline</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -247,6 +281,9 @@ graph TD
     builder[builder]
     trader[trader]
     chronicler[chronicler]
+    explorer -->|blackboard| builder
+    builder -->|blackboard| trader
+    trader -->|blackboard| chronicler
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Gaming &amp; Simulation">Gaming &amp; Simulation</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Blackboard">Blackboard</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -262,6 +299,12 @@ graph TD
     legal_lead[legal_lead]
     statute_analyst[statute_analyst]
     rights_analyst[rights_analyst]
+    policy_director -->|hierarchical| economics_lead
+    economics_lead -->|hierarchical| fiscal_analyst
+    fiscal_analyst -->|hierarchical| labour_analyst
+    labour_analyst -->|hierarchical| legal_lead
+    legal_lead -->|hierarchical| statute_analyst
+    statute_analyst -->|hierarchical| rights_analyst
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Government &amp; Public Sector">Government &amp; Public Sector</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Hierarchical">Hierarchical</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -274,6 +317,9 @@ graph TD
     experience[experience]
     collaboration[collaboration]
     panel[panel]
+    skills -->|fan_out_fan_in| experience
+    experience -->|fan_out_fan_in| collaboration
+    collaboration -->|fan_out_fan_in| panel
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="HR &amp; Recruiting">HR &amp; Recruiting</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Fan-Out / Fan-In">Fan-Out / Fan-In</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -285,6 +331,7 @@ graph TD
     extractor[extractor]
     drafter[drafter]
     summary_reviewer[summary_reviewer]
+    extractor -->|pipeline| drafter
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Healthcare &amp; Life Sciences">Healthcare &amp; Life Sciences</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Pipeline">Pipeline</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Self-Reflection">Self-Reflection</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -311,6 +358,12 @@ graph TD
     scope_analyst[scope_analyst]
     policy_mapper[policy_mapper]
     evidence_checker[evidence_checker]
+    compliance_director -->|hierarchical| obligations_lead
+    obligations_lead -->|hierarchical| requirement_extractor
+    requirement_extractor -->|hierarchical| scope_analyst
+    scope_analyst -->|hierarchical| controls_lead
+    controls_lead -->|hierarchical| policy_mapper
+    policy_mapper -->|hierarchical| evidence_checker
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Legal &amp; Compliance">Legal &amp; Compliance</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Hierarchical">Hierarchical</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -323,6 +376,9 @@ graph TD
     social[social]
     blog[blog]
     campaign_director[campaign_director]
+    email -->|fan_out_fan_in| social
+    social -->|fan_out_fan_in| blog
+    blog -->|fan_out_fan_in| campaign_director
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Marketing &amp; Content">Marketing &amp; Content</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Fan-Out / Fan-In">Fan-Out / Fan-In</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -336,6 +392,10 @@ graph TD
     script_editor[script_editor]
     continuity[continuity]
     network_exec[network_exec]
+    showrunner -->|role_based| staff_writer
+    staff_writer -->|role_based| script_editor
+    script_editor -->|role_based| continuity
+    continuity -->|role_based| network_exec
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Media &amp; Entertainment">Media &amp; Entertainment</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Role-Based">Role-Based</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -350,6 +410,11 @@ graph TD
     adjustments[adjustments]
     report_writer[report_writer]
     reviewer[reviewer]
+    property_facts -->|layered| market_facts
+    market_facts -->|layered| comps
+    comps -->|layered| adjustments
+    adjustments -->|layered| report_writer
+    report_writer -->|layered| reviewer
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Real Estate &amp; PropTech">Real Estate &amp; PropTech</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Layered">Layered</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -365,6 +430,12 @@ graph TD
     relevance_triage[relevance_triage]
     findings_extractor[findings_extractor]
     citation_writer[citation_writer]
+    research_lead -->|hierarchical| discovery_lead
+    discovery_lead -->|hierarchical| source_finder
+    source_finder -->|hierarchical| relevance_triage
+    relevance_triage -->|hierarchical| synthesis_lead
+    synthesis_lead -->|hierarchical| findings_extractor
+    findings_extractor -->|hierarchical| citation_writer
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Research &amp; Analysis">Research &amp; Analysis</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Hierarchical">Hierarchical</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -380,6 +451,11 @@ graph TD
     sceptic[sceptic]
     judge[judge]
     synthesizer[synthesizer]
+    web_agent -->|fan_out_fan_in| academic_agent
+    academic_agent -->|fan_out_fan_in| industry_agent
+    industry_agent -->|fan_out_fan_in| synthesizer
+    optimist -->|debate| sceptic
+    sceptic -->|debate| judge
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Research &amp; Analysis">Research &amp; Analysis</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="ReAct">ReAct</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Fan-Out / Fan-In">Fan-Out / Fan-In</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Debate">Debate</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Pipeline">Pipeline</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-compress">pyagent-compress</button></p>
 </article>
@@ -410,6 +486,9 @@ graph TD
     novelty_reviewer[novelty_reviewer]
     clarity_reviewer[clarity_reviewer]
     stats_reviewer[stats_reviewer]
+    methodology_reviewer -->|topology| novelty_reviewer
+    novelty_reviewer -->|topology| clarity_reviewer
+    clarity_reviewer -->|topology| stats_reviewer
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Scientific &amp; Academic">Scientific &amp; Academic</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Topology">Topology</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -422,6 +501,8 @@ graph TD
     correlator[correlator]
     classifier[classifier]
     case_writer[case_writer]
+    enricher -->|pipeline| correlator
+    correlator -->|pipeline| classifier
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Security &amp; Threat Intel">Security &amp; Threat Intel</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Pipeline">Pipeline</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Human-in-the-Loop">Human-in-the-Loop</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -465,6 +546,9 @@ graph TD
     architect[architect]
     engineer[engineer]
     qa[qa]
+    product_manager -->|role_based| architect
+    architect -->|role_based| engineer
+    engineer -->|role_based| qa
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Software Engineering">Software Engineering</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Role-Based">Role-Based</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
@@ -478,6 +562,10 @@ graph TD
     activities[activities]
     budget[budget]
     local_guide[local_guide]
+    flights -->|swarm| lodging
+    lodging -->|swarm| activities
+    activities -->|swarm| budget
+    budget -->|swarm| local_guide
 ```
 <p class="cb-chips"><button class="cb-chip cb-chip--domain" data-axis="Domain" data-value="Travel &amp; Hospitality">Travel &amp; Hospitality</button><button class="cb-chip cb-chip--pattern" data-axis="Pattern" data-value="Swarm">Swarm</button><button class="cb-chip cb-chip--package" data-axis="Package" data-value="pyagent-patterns">pyagent-patterns</button></p>
 </article>
