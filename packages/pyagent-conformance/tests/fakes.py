@@ -261,26 +261,15 @@ class EventfulBadEvents(Eventful):
         return AdapterResult(output="x")
 
 
-ALL = {
-    cls.name: cls
-    for cls in (
-        Quiet,
-        QuietFailing,
-        QuietNotJson,
-        QuietCompileFails,
-        QuietSlow,
-        QuietCancelled,
-        QuietWithDiagnostics,
-        Eventful,
-        EventfulTwoAgents,
-        EventfulIsolated,
-        EventfulLeaking,
-        EventfulSilent,
-        EventfulNoTerminal,
-        EventfulFailing,
-        EventfulNeverFinishesAnAgent,
-        EventfulUnknownEvents,
-        EventfulIgnoresScript,
-        EventfulBadEvents,
-    )
-}
+class EventfulReviewerFirst(Eventful):
+    """Runs a pipeline's agents in the wrong order."""
+
+    name = "eventful_reviewer_first"
+    agents = ("reviewer", "writer")
+
+
+class EventfulDropsAnAgent(Eventful):
+    """Runs only the first agent of a pipeline."""
+
+    name = "eventful_drops_an_agent"
+    agents = ("writer",)

@@ -3,8 +3,9 @@
 An adapter's events say what happened but not what caused what. The causal
 links recorded here are structural, and each event is marked ``derived`` to
 say so: an agent starts inside its workflow, finishes after it started, and the
-workflow and run end after everything before them. Order between agents is not
-claimed, because an adapter that ran them in parallel would be misrepresented.
+workflow and run end after everything before them. Order between agents is
+not claimed unless the probe knows the runtime runs them one after another,
+because an adapter that ran them in parallel would be misrepresented.
 """
 
 from __future__ import annotations
@@ -43,9 +44,12 @@ class AdapterEventObserver:
         run_started: ControlEvent,
         *,
         default_pattern: str,
+        ordered: bool = False,
     ) -> None:
         self._recorder = recorder
         self._default_pattern = default_pattern
+        self._ordered = ordered
+        self._last_finished: ControlEvent | None = None
         self._workflow_started: ControlEvent | None = None
         self._intent = IntentRecord(pattern=default_pattern)
         self._open: dict[str, ControlEvent] = {}
@@ -141,9 +145,11 @@ class AdapterEventObserver:
             return
         if event.agent_name in self._open:
             self.problems.append(f"agent {event.agent_name!r} started twice without finishing")
+        # An ordered runtime starts each agent after the previous one finished.
+        parent = self._last_finished if self._ordered and self._last_finished else self._parent()
         self._open[event.agent_name] = self._record(
             EventKind.AGENT_STARTED,
-            [self._parent()],
+            [parent],
             actor=_agent(event.agent_name),
             state=self._state(event),
         )
@@ -156,7 +162,9 @@ class AdapterEventObserver:
         started = self._open.pop(name, None)
         if started is None:
             self.problems.append(f"agent {name!r} finished without starting")
-        self._record(kind, [started or self._parent()], actor=_agent(name), **fields)
+        self._last_finished = self._record(
+            kind, [started or self._parent()], actor=_agent(name), **fields
+        )
 
     def _agent_completed_event(self, event: AdapterEvent) -> None:
         self._agent_finished(event, EventKind.AGENT_COMPLETED, state=self._state(event))

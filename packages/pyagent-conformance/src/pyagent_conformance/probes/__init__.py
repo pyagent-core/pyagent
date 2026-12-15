@@ -2,6 +2,7 @@
 
 from pyagent_conformance.probes.base import DEFAULT_TIMEOUT, ProbeError, ProbeOptions, RuntimeProbe
 from pyagent_conformance.probes.generic import AdapterFactory, GenericProbe
+from pyagent_conformance.probes.native import LangGraphProbe, PyAgentProbe
 from pyagent_conformance.probes.registry import (
     PROBE_GROUP,
     discover_probe_classes,
@@ -14,8 +15,10 @@ __all__ = [
     "PROBE_GROUP",
     "AdapterFactory",
     "GenericProbe",
+    "LangGraphProbe",
     "ProbeError",
     "ProbeOptions",
+    "PyAgentProbe",
     "RuntimeProbe",
     "discover_probe_classes",
     "installed_adapter_names",

@@ -10,18 +10,26 @@ built or judged against it.
 from __future__ import annotations
 
 import logging
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pyagent_patterns.base import Agent, MockLLM
 
 from pyagent_blueprint.adapter import (
+    AdapterEventType,
     AdapterResult,
     Capability,
     CompiledArtifact,
     CompileDiagnostic,
+    EventEmitter,
     RuntimeAdapter,
+    ScriptedResponses,
     UnknownWorkflowError,
+    get_event_sink,
+    get_execution_context,
 )
+from pyagent_blueprint.adapters.reference._common import flatten_agent_refs
 from pyagent_blueprint.diagnostics import (
     BUDGET_UNSUPPORTED,
     CHECKPOINT_UNSUPPORTED,
@@ -49,6 +57,52 @@ class PyAgentCompilationError(Exception):
     """Raised when a BlueprintIR cannot be compiled to a RuntimeGraph."""
 
 
+@dataclass
+class _RunObservation:
+    """What the agents of one `run()` report to, and answer from."""
+
+    events: EventEmitter
+    script: ScriptedResponses | None
+
+
+# Agents are shared by every run of a compiled workflow, so what belongs to one
+# run travels in a context variable. Tasks started inside the run inherit it.
+_RUN: ContextVar[_RunObservation | None] = ContextVar("pyagent_blueprint_run", default=None)
+
+
+class _ScriptableLLM:
+    """Answers from the current run's model script when there is one."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    async def __call__(self, messages: Any) -> str:
+        run = _RUN.get()
+        if run is not None and run.script is not None:
+            return run.script.next()
+        return await self._inner(messages)  # type: ignore[no-any-return]
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
+class _ObservedAgent(Agent):
+    """An `Agent` that reports its start and end to the current run, if observed."""
+
+    async def run(self, messages: Any) -> Any:
+        run = _RUN.get()
+        if run is None:
+            return await super().run(messages)
+        run.events.emit(AdapterEventType.AGENT_STARTED, self.name)
+        try:
+            message = await super().run(messages)
+        except Exception as exc:
+            run.events.emit(AdapterEventType.AGENT_FAILED, self.name, error=type(exc).__name__)
+            raise
+        run.events.emit(AdapterEventType.AGENT_COMPLETED, self.name)
+        return message
+
+
 class PyAgentAdapter(RuntimeAdapter):
     """Compiles a `BlueprintIR` into a `pyagent-patterns` `RuntimeGraph`.
 
@@ -62,7 +116,9 @@ class PyAgentAdapter(RuntimeAdapter):
     # Native runtime honors recovery (via RuntimeGraph hooks the caller
     # wires manually) and reports, rather than silently drops, the
     # governance features it does NOT auto-enforce at compile time.
-    capabilities = Capability.PARTIAL_WORKFLOW_RUN
+    capabilities = (
+        Capability.PARTIAL_WORKFLOW_RUN | Capability.RUNTIME_EVENTS | Capability.SCRIPTED_MODEL
+    )
 
     def __init__(self, provider_registry: Any = None) -> None:
         self._provider_registry = provider_registry
@@ -81,6 +137,9 @@ class PyAgentAdapter(RuntimeAdapter):
             workflows=workflows,
             agents=agent_map,
             metadata={"name": ir.name, "version": ir.version, "description": ir.description},
+            workflow_agents={
+                name: tuple(flatten_agent_refs(wf.agents)) for name, wf in ir.workflows.items()
+            },
         )
         return CompiledArtifact(handle=graph, diagnostics=diagnostics, intent=intent)
 
@@ -92,7 +151,23 @@ class PyAgentAdapter(RuntimeAdapter):
             raise UnknownWorkflowError(
                 f"Unknown workflow '{workflow}'. Available: {graph.workflow_names}"
             )
-        result = await graph.run(workflow, input_)
+        events = EventEmitter(get_event_sink(kwargs), workflow)
+        context = get_execution_context(kwargs)
+        token = _RUN.set(_RunObservation(events, context.scripted_responses() if context else None))
+        try:
+            events.emit(
+                AdapterEventType.WORKFLOW_STARTED,
+                pattern=compiled.intent.get(workflow, ""),
+                agents=list(graph.workflow_agents.get(workflow, ())),
+            )
+            try:
+                result = await graph.run(workflow, input_)
+            except Exception as exc:
+                events.emit(AdapterEventType.WORKFLOW_FAILED, error=type(exc).__name__)
+                raise
+            events.emit(AdapterEventType.WORKFLOW_COMPLETED)
+        finally:
+            _RUN.reset(token)
         return AdapterResult(output=result.output, raw=result)
 
     async def stream(
@@ -143,7 +218,9 @@ class PyAgentAdapter(RuntimeAdapter):
         agent_map: dict[str, Agent] = {}
         for name, agent_ir in ir.agents.items():
             llm = llm_map.get(agent_ir.provider, MockLLM(responses=["Mock response"]))
-            agent_map[name] = Agent(name=name, llm=llm, system_prompt=agent_ir.prompt)
+            agent_map[name] = _ObservedAgent(
+                name=name, llm=_ScriptableLLM(llm), system_prompt=agent_ir.prompt
+            )
         return agent_map
 
     def _build_workflows(

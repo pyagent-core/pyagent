@@ -1,0 +1,44 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: pipeline-cross-runtime
+  title: Two runtimes run the same pipeline and preserve its behavior
+  description: >
+    A writer and a reviewer run in order under the native PyAgent runtime and
+    under LangGraph. Both must complete, keep the pipeline's intent and order,
+    and produce the same output structure. The report compares them pairwise.
+mode: blueprint
+subject:
+  blueprint: blueprint.yaml
+  workflow: main
+  input: Write about tides.
+adapters:
+  include: [langgraph, pyagent]
+determinism:
+  seed: 11
+  model:
+    type: scripted
+    responses: ["A first draft.", "A revised draft."]
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: workflow_intent
+    expected_pattern: pipeline
+    expected_agents: [writer, reviewer]
+  - type: happens_before
+    before: agent:writer:completed
+    after: agent:reviewer:started
+  - type: causal_chain
+    required:
+      - run.started
+      - workflow.started
+      - agent:writer:started
+      - agent:writer:completed
+      - agent:reviewer:started
+      - agent:reviewer:completed
+      - workflow.completed
+      - run.completed
+  - type: result_equals
+    expected: "A revised draft."
+  - type: output_schema
+    schema:
+      type: string

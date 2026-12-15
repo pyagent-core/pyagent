@@ -126,6 +126,14 @@ class GenericProbe(RuntimeProbe):
         workflow = ir.workflows.get(subject.workflow)
         return adapter, ir, workflow.pattern if workflow else "unknown"
 
+    def runs_agents_in_order(self, pattern: str) -> bool:
+        """Whether this runtime runs a workflow's agents one after another, in the order listed.
+
+        Only a probe that knows this from the runtime's own design should say so:
+        the answer lets a later agent be recorded as caused by an earlier one.
+        """
+        return False
+
     def unsupported_reason(self, loaded: LoadedScenario) -> str | None:
         try:
             adapter, ir, pattern = self._prepare(loaded)
@@ -248,7 +256,14 @@ class GenericProbe(RuntimeProbe):
     ) -> Any:
         started = recorder.record(EventKind.RUN_STARTED, source="probe")
         observer = (
-            AdapterEventObserver(recorder, started, default_pattern=pattern) if observable else None
+            AdapterEventObserver(
+                recorder,
+                started,
+                default_pattern=pattern,
+                ordered=self.runs_agents_in_order(pattern),
+            )
+            if observable
+            else None
         )
         tail: list[ControlEvent] = [started]
         probe_workflow: ControlEvent | None = None
