@@ -113,6 +113,17 @@ class EvidenceRecorder:
     def run(self) -> RunIdentity:
         return self._run
 
+    def begin_run(self, run_index: int) -> RunIdentity:
+        """Record what follows as a further run of the same scenario, under a new run id."""
+        with self._lock:
+            self._run = self._run.model_copy(
+                update={
+                    "run_id": run_id_for(self._run.scenario_id, self._run.adapter_name, run_index),
+                    "attempt": 1,
+                }
+            )
+            return self._run
+
     @property
     def events(self) -> tuple[ControlEvent, ...]:
         with self._lock:

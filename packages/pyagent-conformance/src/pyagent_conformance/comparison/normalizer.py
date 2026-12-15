@@ -65,7 +65,12 @@ def facts(bundle: EvidenceBundle) -> Facts:
 
     for event in graph.workflow_events(EventKind.WORKFLOW_STARTED):
         intent = event.intent
-        out["intent"].setdefault(intent.pattern, Fact(list(intent.agents), ids([event])))
+        out["intent"].setdefault(intent.pattern, Fact(True, ids([event])))
+        # Which agents a workflow names is agent evidence: a runtime that does not
+        # report agents is unavailable in that category, not different in intent.
+        out["workflow_path"].setdefault(
+            f"agents:{intent.pattern}", Fact(list(intent.agents), ids([event]))
+        )
 
     _workflow_path(graph, out["workflow_path"])
     _policy(graph, out["policy"])

@@ -21,7 +21,7 @@ from pyagent_conformance.runtime.recorder import EvidenceRecorder, read_log
 from pyagent_conformance.shape import output_shape
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
     from pyagent_conformance.models.scenario import ConformanceScenario
@@ -98,6 +98,15 @@ def open_deps(
     )
 
 
+def current_environment(packages: Mapping[str, str] | None = None) -> EnvironmentEvidence:
+    """Where the run happened. Recorded for the reader and never part of the digest."""
+    return EnvironmentEvidence(
+        python_version=platform.python_version(),
+        platform=platform.system().lower(),
+        packages=dict(packages or {}),
+    )
+
+
 def collect_bundle(
     scenario: ConformanceScenario,
     workspace: Workspace,
@@ -115,9 +124,7 @@ def collect_bundle(
         scenario_id=scenario.metadata.id,
         adapter_name=adapter_name,
         adapter_version=adapter_version,
-        environment=EnvironmentEvidence(
-            python_version=platform.python_version(), platform=platform.system().lower()
-        ),
+        environment=current_environment(),
         events=tuple(read_log(workspace.evidence_log)),
         result_digest=digest(result) if has_result else None,
         output_shape=output_shape(result) if has_result else None,

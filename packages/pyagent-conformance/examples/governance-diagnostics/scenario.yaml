@@ -1,0 +1,20 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: governance-diagnostics
+  title: Declared governance is reported, not silently dropped
+  description: >
+    The blueprint declares recovery, guardrails, an SLA and a cost budget. Every
+    runtime must still finish the run, and the compile diagnostics each one
+    reports are compared across runtimes in the report.
+mode: blueprint
+subject:
+  blueprint: blueprint.yaml
+  workflow: main
+  input: Reply to the customer.
+adapters:
+  include: [sequential_chain, simple_loop, single_agent, state_machine]
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: required_evidence
+    categories: [lifecycle]

@@ -1,0 +1,35 @@
+api_version: pyagent/v1
+metadata:
+  name: governed-pipeline
+  version: 0.1.0
+  description: A pipeline that declares governance a minimal runtime cannot enforce
+providers:
+  primary:
+    model: mock
+    fallback: backup
+  backup:
+    model: mock-backup
+agents:
+  drafter:
+    prompt: "Draft a reply."
+    provider: primary
+    guardrails: [no-pii]
+  reviewer:
+    prompt: "Review the draft."
+    provider: primary
+workflows:
+  main:
+    pattern: pipeline
+    agents:
+      stages:
+        drafter: drafter
+        reviewer: reviewer
+    recovery:
+      max_retries: 2
+      timeout_seconds: 30
+    guardrails: [no-pii]
+contracts:
+  main:
+    sla:
+      latency_p95_ms: 2000
+      cost_max_usd: 0.05

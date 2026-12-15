@@ -243,10 +243,16 @@ class TestFacts:
             b.agent(K.AGENT_COMPLETED, "two", "t2", "t1"),
         ]
         found = facts(b.bundle(*events))
-        assert found["intent"]["pipeline"].value == ["one", "two"]
+        assert found["intent"]["pipeline"].value is True
+        assert found["workflow_path"]["agents:pipeline"].value == ["one", "two"]
         assert found["workflow_path"]["one->two"].value is True
         assert "two->one" not in found["workflow_path"]
-        assert set(found["workflow_path"]) == {"completed:one", "completed:two", "one->two"}
+        assert set(found["workflow_path"]) == {
+            "agents:pipeline",
+            "completed:one",
+            "completed:two",
+            "one->two",
+        }
 
     def test_error_categories_are_counted(self, build: Any) -> None:
         b = build()

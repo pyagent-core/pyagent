@@ -9,6 +9,7 @@ from pyagent_conformance.runtime.context import (
     RuntimeDeps,
     Workspace,
     collect_bundle,
+    current_environment,
     open_deps,
 )
 from pyagent_conformance.runtime.effects import (
@@ -52,6 +53,7 @@ __all__ = [
     "ScriptedModel",
     "Workspace",
     "collect_bundle",
+    "current_environment",
     "derive_id",
     "effect_id_for",
     "open_deps",

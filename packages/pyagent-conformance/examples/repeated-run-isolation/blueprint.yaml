@@ -1,0 +1,17 @@
+api_version: pyagent/v1
+metadata:
+  name: repeated-run
+  version: 0.1.0
+  description: One agent, run more than once
+providers:
+  primary:
+    model: mock
+agents:
+  solo:
+    prompt: "Answer the question."
+    provider: primary
+workflows:
+  main:
+    pattern: single
+    agents:
+      agent: solo
