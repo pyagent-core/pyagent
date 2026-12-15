@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from pyagent_blueprint.adapter import CompileDiagnostic
+from pyagent_blueprint.agent_refs import iter_agent_refs
 from pyagent_blueprint.diagnostics import (
     BUDGET_UNSUPPORTED,
     CHECKPOINT_UNSUPPORTED,
@@ -34,22 +35,11 @@ def flatten_agent_refs(agents_config: dict) -> list[str]:
     - ``{"agent": "solo"}`` -> ``["solo"]``
     - ``{"stages": {"first": "first", "second": "second"}}`` -> ``["first", "second"]``
     - ``{"stages": ["first", "second"]}`` -> ``["first", "second"]``
+
+    Labels inside list entries (team and layer ``name``, blackboard
+    ``reads``/``writes``) are not agent refs and are left out.
     """
-    refs: list[str] = []
-
-    def _add(value: object) -> None:
-        if isinstance(value, str):
-            refs.append(value)
-        elif isinstance(value, dict):
-            for v in value.values():
-                _add(v)
-        elif isinstance(value, (list, tuple)):
-            for v in value:
-                _add(v)
-
-    for value in agents_config.values():
-        _add(value)
-    return refs
+    return [ref for _, ref in iter_agent_refs(agents_config, "agents")]
 
 
 def mock_call(agent_name: str, prompt: str, input_: str) -> str:

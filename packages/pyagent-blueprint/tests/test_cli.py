@@ -31,6 +31,20 @@ def test_compile_cmd() -> None:
     assert "research" in result.output
 
 
+def test_test_cmd_with_contracts() -> None:
+    result = CliRunner().invoke(cli, ["test", str(FIXTURES / "customer_support.yaml")])
+    assert result.exit_code == 0, result.output
+    assert "1/1 passed" in result.output
+    assert "nothing tested" not in result.output
+
+
+def test_test_cmd_without_contracts_says_nothing_tested() -> None:
+    result = CliRunner().invoke(cli, ["test", str(FIXTURES / "research_agent.yaml")])
+    assert result.exit_code == 0, result.output
+    assert "nothing tested (no contracts declared)" in result.output
+    assert "passed" not in result.output
+
+
 def test_render_mermaid() -> None:
     runner = CliRunner()
     result = runner.invoke(cli, ["render", str(FIXTURES / "customer_support.yaml")])

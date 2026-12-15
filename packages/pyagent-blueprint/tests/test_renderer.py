@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
+import pytest
 from pyagent_blueprint.loader import load_blueprint
 from pyagent_blueprint.renderer import BlueprintRenderer
+from pyagent_blueprint.schema import BlueprintSpec, MetadataSpec, WorkflowSpec
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -51,3 +54,28 @@ def test_markdown_pipeline() -> None:
     assert "research-agent" in md
     assert "researcher" in md
     assert "reviewer" in md
+
+
+@pytest.mark.parametrize(
+    ("agents", "chain"),
+    [
+        ({"stages": ["a", "b"]}, ["a", "b"]),
+        (
+            {"manager": "a", "teams": [{"name": "t", "lead": "b", "workers": ["c"]}]},
+            ["a", "b", "c"],
+        ),
+        ({"layers": [{"name": "t", "agents": ["a", "b"]}]}, ["a", "b"]),
+        (
+            {"agents": [{"agent": "a", "reads": ["x"]}, {"agent": "b", "writes": ["y"]}]},
+            ["a", "b"],
+        ),
+    ],
+)
+def test_mermaid_wires_list_agent_refs(agents: dict, chain: list[str]) -> None:
+    spec = BlueprintSpec(
+        metadata=MetadataSpec(name="test"),
+        agents={},
+        workflows={"w": WorkflowSpec(pattern="p", agents=agents)},
+    )
+    edges = BlueprintRenderer().to_mermaid(spec).splitlines()[1:]
+    assert edges == [f"    {src} -->|p| {dst}" for src, dst in pairwise(chain)]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from pyagent_blueprint.schema import (
     AgentSpec,
     BlueprintSpec,
@@ -39,6 +40,39 @@ def test_dangling_agent_ref() -> None:
     issues = validator.validate(spec)
     errors = [i for i in issues if i.severity == IssueSeverity.ERROR and "Agent ref" in i.message]
     assert len(errors) >= 1
+
+
+@pytest.mark.parametrize(
+    ("agents", "path"),
+    [
+        ({"stages": ["a", "ghost"]}, "stages.1"),
+        ({"stages": [["a"], ["a", "ghost"]]}, "stages.1.1"),
+        ({"manager": "a", "teams": [{"name": "t", "lead": "ghost"}]}, "teams.0.lead"),
+        ({"teams": [{"name": "t", "lead": "a", "workers": ["ghost"]}]}, "teams.0.workers.0"),
+        ({"agents": [{"agent": "ghost", "reads": ["x"]}]}, "agents.0.agent"),
+        ({"routes": {"name": "ghost"}}, "routes.name"),
+    ],
+)
+def test_dangling_agent_ref_nested(agents: dict, path: str) -> None:
+    spec = _make_spec(workflows={"w": WorkflowSpec(pattern="pipeline", agents=agents)})
+    issues = BlueprintValidator().validate(spec)
+    assert [(i.path, i.severity) for i in issues] == [
+        (f"workflows.w.agents.{path}", IssueSeverity.ERROR)
+    ]
+    assert "'ghost'" in issues[0].message
+
+
+@pytest.mark.parametrize(
+    "agents",
+    [
+        {"teams": [{"name": "research", "lead": "a", "workers": ["a"]}]},
+        {"layers": [{"name": "intake", "agents": ["a"]}]},
+        {"agents": [{"agent": "a", "reads": ["topic"], "writes": ["notes"]}]},
+    ],
+)
+def test_list_entry_labels_are_not_agent_refs(agents: dict) -> None:
+    spec = _make_spec(workflows={"w": WorkflowSpec(pattern="pipeline", agents=agents)})
+    assert BlueprintValidator().validate(spec) == []
 
 
 def test_dangling_provider_ref() -> None:
