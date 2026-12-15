@@ -33,10 +33,14 @@ class TestResult:
 class BlueprintTester:
     """Run conformance tests for blueprint contracts using MockLLM.
 
-    Compiles the blueprint with mock providers and verifies that:
-    - Workflows produce output
-    - Output type matches contract expectations
-    - SLA constraints are within bounds (basic checks)
+    Compiles the blueprint with mock providers and, for each workflow that
+    has a contract, verifies that:
+    - The workflow produces output
+    - A ``string`` output type in the contract matches the actual output
+    - The test input fits the contract's ``max_tokens`` estimate, if set
+
+    SLA constraints (``contract.sla``) are not checked. A blueprint with no
+    contracts yields no results, so nothing is tested.
 
     Args:
         compiler: Optional compiler instance. Creates one if not provided.
@@ -122,6 +126,9 @@ class BlueprintTester:
         lines: list[str] = []
         passed = sum(1 for r in results if r.passed)
         total = len(results)
+
+        if not results:
+            return "\nContract Tests: nothing tested (no contracts declared)\n"
 
         lines.append(f"\nContract Tests: {passed}/{total} passed\n")
 
