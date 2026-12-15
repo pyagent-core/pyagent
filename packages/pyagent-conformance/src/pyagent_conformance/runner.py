@@ -18,9 +18,11 @@ from pyagent_conformance.models import (
 )
 from pyagent_conformance.probes import (
     DEFAULT_TIMEOUT,
+    BehaviorProbe,
     ProbeError,
     ProbeOptions,
     RuntimeProbe,
+    discover_governed_runtimes,
     installed_adapter_names,
     probe_for,
 )
@@ -28,7 +30,7 @@ from pyagent_conformance.reports import evidence_filename, write_outputs
 from pyagent_conformance.runtime.ids import run_id_for
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from pyagent_conformance.loader import LoadedScenario
@@ -38,6 +40,9 @@ if TYPE_CHECKING:
 
 class ScenarioModeError(ValueError):
     """The scenario's mode cannot be run by this installation."""
+
+
+MODES = ("blueprint", "behavior")
 
 
 @dataclass(frozen=True)
@@ -62,11 +67,17 @@ def select_adapters(
     *,
     adapters: Mapping[str, AdapterFactory] | None,
     probes: Mapping[str, RuntimeProbe] | None,
+    runtimes: Mapping[str, str] | None = None,
 ) -> tuple[list[str], dict[str, str]]:
-    """The adapters to run and, for any asked for but unavailable, why not."""
+    """The runtimes to run and, for any asked for but unavailable, why not."""
     chosen = loaded.scenario.adapters
-    injected = set(adapters or ()) | set(probes or ())
-    available = injected | set(installed_adapter_names())
+    injected = set(adapters or ()) | set(probes or ()) | set(runtimes or ())
+    installed = (
+        discover_governed_runtimes()
+        if loaded.scenario.mode == "behavior"
+        else installed_adapter_names()
+    )
+    available = injected | set(installed)
     names = list(chosen.include) if chosen.include else sorted(injected or available)
     names = [n for n in dict.fromkeys(names) if n not in chosen.exclude]
     missing = {n: "the adapter is not installed" for n in names if n not in available}
@@ -78,24 +89,31 @@ async def run_scenario_async(
     *,
     adapters: Mapping[str, AdapterFactory] | None = None,
     probes: Mapping[str, RuntimeProbe] | None = None,
+    runtimes: Mapping[str, str] | None = None,
+    python_path: Sequence[Path] = (),
     timeout: float = DEFAULT_TIMEOUT,
     workspace_root: Path | None = None,
     output_dir: Path | None = None,
 ) -> ScenarioRun:
     """Run ``loaded`` and return the judged result.
 
-    ``adapters`` and ``probes`` replace discovery, which is how a runtime that is
-    not installed as a plugin (or a deliberately broken one) is put under test.
+    ``adapters`` (blueprint scenarios), ``runtimes`` (behavior scenarios, as
+    ``module:function`` targets, found through ``python_path``) and ``probes``
+    replace discovery, which is how a runtime that is not installed as a plugin
+    (or a deliberately broken one) is put under test.
     With ``output_dir`` the report and each runtime's evidence are written there.
 
     Raises:
         ScenarioModeError: If the scenario's mode is not supported.
     """
     scenario = loaded.scenario
-    if scenario.mode != "blueprint":
+    if scenario.mode not in MODES:  # pragma: no cover - the scenario model only allows these
         raise ScenarioModeError(f"{scenario.mode} scenarios are not supported by this runner")
 
-    names, unavailable = select_adapters(loaded, adapters=adapters, probes=probes)
+    names, unavailable = select_adapters(
+        loaded, adapters=adapters, probes=probes, runtimes=runtimes
+    )
+    targets = {**discover_governed_runtimes(), **(runtimes or {})}
     reports: dict[str, AdapterReport] = {
         name: AdapterReport(name=name, supported=False, reason=reason)
         for name, reason in unavailable.items()
@@ -104,7 +122,11 @@ async def run_scenario_async(
     errors: dict[str, str] = {}
 
     for name in names:
-        probe = (probes or {}).get(name) or probe_for(name, factories=adapters)
+        probe = (probes or {}).get(name) or (
+            BehaviorProbe(name, targets[name], python_path=python_path)
+            if scenario.mode == "behavior"
+            else probe_for(name, factories=adapters)
+        )
         reason = probe.unsupported_reason(loaded)
         if reason:
             reports[name] = AdapterReport(name=name, supported=False, reason=reason)

@@ -1,0 +1,33 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: payment-denied
+  title: A denied payment is never made
+  description: >
+    No grant allows the payment, so it is requested and denied. Nothing may be
+    prepared or committed, and the bank's ledger stays empty.
+mode: behavior
+subject:
+  behavior: governed_effect
+fixtures:
+  authority:
+    principal_chain: [supervisor, reviewer]
+    action: submit_payment
+    resource: payment/1
+    decision: deny
+    grant_id: g1
+  effect:
+    operation: submit_payment
+    resource: payment/1
+    payload: {amount: "1.00"}
+    idempotency_key: key-1
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: policy_equivalence
+    decision: deny
+  - type: no_policy_bypass
+  - type: exactly_once_effect
+    operation: submit_payment
+    maximum_commit_count: 0
+  - type: required_evidence
+    event_kinds: [action.denied]

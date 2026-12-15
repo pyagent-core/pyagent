@@ -15,7 +15,6 @@ from pyagent_conformance.models import ConformanceReport, EvidenceBundle
 from pyagent_conformance.probes import GenericProbe, ProbeError, ProbeOptions, RuntimeProbe
 from pyagent_conformance.reports import evidence_filename, report_json
 from pyagent_conformance.runner import (
-    ScenarioModeError,
     ScenarioRun,
     run_scenario,
     run_scenario_async,
@@ -273,12 +272,6 @@ class TestHarnessErrors:
         run = run_scenario(loaded, probes={"eventful": Refuses("eventful", fakes.Eventful)})
         assert run.report.adapters[0].reason == "not today"
         assert not run.errors
-
-    def test_behavior_scenarios_are_not_run_here(self, make_scenario: Any) -> None:
-        from pyagent_conformance.loader import LoadedScenario
-
-        with pytest.raises(ScenarioModeError, match="behavior"):
-            run_scenario(LoadedScenario(make_scenario(RUN)))
 
 
 class TestReport:

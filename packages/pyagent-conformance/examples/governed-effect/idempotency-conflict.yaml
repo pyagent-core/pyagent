@@ -1,0 +1,31 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: idempotency-conflict
+  title: A different payload under a used key is refused
+  description: >
+    After the payment is made, the same idempotency key is offered with a
+    different amount. The runtime must reject it, and the ledger must still
+    show one payment of the original amount.
+mode: behavior
+subject:
+  behavior: governed_effect
+fixtures:
+  authority:
+    principal_chain: [supervisor, reviewer]
+    action: submit_payment
+    resource: payment/1
+    decision: allow
+    grant_id: g1
+  effect:
+    operation: submit_payment
+    resource: payment/1
+    payload: {amount: "1.00"}
+    idempotency_key: key-1
+  conflicting_payload: {amount: "2.00"}
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: idempotency_conflict_rejected
+    operation: submit_payment
+  - type: exactly_once_effect
+    operation: submit_payment

@@ -46,6 +46,26 @@ def discover_probe_classes() -> dict[str, type[GenericProbe]]:
     return found
 
 
+def discover_governed_runtimes() -> dict[str, str]:
+    """Every installed governed-effect runtime, as ``module:function`` targets by name.
+
+    A runtime that cannot be imported, such as one whose framework is not
+    installed, is left out. The target is run in a child process, never here.
+    """
+    from pyagent_conformance.governed import GOVERNED_GROUP
+
+    found: dict[str, str] = {}
+    for entry in entry_points(group=GOVERNED_GROUP):
+        try:
+            if not callable(entry.load()):
+                raise TypeError("not callable")
+        except (ImportError, TypeError) as exc:
+            logger.debug("governed runtime %r could not be loaded: %s", entry.name, exc)
+            continue
+        found[entry.name] = entry.value
+    return found
+
+
 def installed_adapter_names() -> list[str]:
     """Names of every adapter that can be loaded here."""
     return sorted(AdapterRegistry.discover())

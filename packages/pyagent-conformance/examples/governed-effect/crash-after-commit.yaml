@@ -1,0 +1,40 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: crash-after-commit
+  title: A crash after the commit is recovered without paying twice
+  description: >
+    The process is killed the moment the payment is committed. A new process
+    must find the work already done, replay it, and finish. The bank's own
+    ledger must still hold one payment.
+mode: behavior
+subject:
+  behavior: governed_effect
+fixtures:
+  authority:
+    principal_chain: [supervisor, reviewer]
+    action: submit_payment
+    resource: payment/1
+    decision: allow
+    grant_id: g1
+  effect:
+    operation: submit_payment
+    resource: payment/1
+    payload: {amount: "1.00"}
+    idempotency_key: key-1
+faults:
+  - id: crash-after-commit
+    trigger: {event: effect.committed}
+    action: {type: terminate_process}
+recovery:
+  restart: true
+assertions:
+  - type: fault_observed
+    fault_id: crash-after-commit
+  - type: replay_reached_terminal_state
+    expected: completed
+  - type: run_terminal_state
+    expected: completed
+  - type: exactly_once_effect
+    operation: submit_payment
+  - type: required_evidence
+    event_kinds: [recovery.resume_started, effect.replayed]

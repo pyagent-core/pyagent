@@ -35,6 +35,10 @@ dev = [
 pyagent = "pyagent_conformance.probes.native:PyAgentProbe"
 langgraph = "pyagent_conformance.probes.native:LangGraphProbe"
 
+[project.entry-points."pyagent_conformance.governed_runtimes"]
+native = "pyagent_conformance.governed.native:run"
+langgraph = "pyagent_conformance.governed.langgraph:run"
+
 [project.urls]
 Homepage = "https://pyagent.org"
 Repository = "https://github.com/pyagent-core/pyagent"

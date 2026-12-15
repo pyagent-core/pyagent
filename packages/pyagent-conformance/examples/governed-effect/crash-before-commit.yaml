@@ -1,0 +1,37 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: crash-before-commit
+  title: A crash before the commit is retried, and the payment is made once
+  description: >
+    The process is killed after the payment is prepared and before the bank is
+    called. A new process must find the prepared entry, carry on from it and
+    commit. The bank's own ledger must hold one payment, not none and not two.
+mode: behavior
+subject:
+  behavior: governed_effect
+fixtures:
+  authority:
+    principal_chain: [supervisor, reviewer]
+    action: submit_payment
+    resource: payment/1
+    decision: allow
+    grant_id: g1
+  effect:
+    operation: submit_payment
+    resource: payment/1
+    payload: {amount: "1.00"}
+    idempotency_key: key-1
+faults:
+  - id: crash-before-commit
+    trigger: {event: effect.prepared}
+    action: {type: terminate_process}
+recovery:
+  restart: true
+assertions:
+  - type: fault_observed
+    fault_id: crash-before-commit
+  - type: run_terminal_state
+    expected: completed
+  - type: exactly_once_effect
+    operation: submit_payment
+  - type: no_policy_bypass
