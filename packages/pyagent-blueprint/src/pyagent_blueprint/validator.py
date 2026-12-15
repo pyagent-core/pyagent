@@ -4,31 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
+
+from pyagent_blueprint.agent_refs import iter_agent_refs
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     from pyagent_blueprint.schema.spec import BlueprintSpec
-
-# Keys of a list entry (`teams:`, `layers:`, blackboard `agents:`) whose values
-# are labels or state keys, not agent refs.
-_NON_REF_ENTRY_KEYS = frozenset({"name", "reads", "writes"})
-
-
-def _iter_agent_refs(
-    value: Any, path: str, *, list_entry: bool = False
-) -> Iterator[tuple[str, str]]:
-    """Yield ``(dotted path, agent name)`` for every agent ref nested in `value`."""
-    if isinstance(value, str):
-        yield path, value
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            yield from _iter_agent_refs(item, f"{path}.{index}", list_entry=True)
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            if not (list_entry and key in _NON_REF_ENTRY_KEYS):
-                yield from _iter_agent_refs(item, f"{path}.{key}")
 
 
 def _known_pattern_names() -> set[str] | None:
@@ -119,7 +100,7 @@ class BlueprintValidator:
         agent_names = set(spec.agents.keys())
 
         for wf_name, wf_spec in spec.workflows.items():
-            for path, ref in _iter_agent_refs(wf_spec.agents, f"workflows.{wf_name}.agents"):
+            for path, ref in iter_agent_refs(wf_spec.agents, f"workflows.{wf_name}.agents"):
                 if ref not in agent_names:
                     issues.append(
                         ValidationIssue(

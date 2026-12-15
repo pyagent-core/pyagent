@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pyagent_blueprint.agent_refs import iter_agent_refs
+
 if TYPE_CHECKING:
     from pyagent_blueprint.schema.spec import BlueprintSpec
 
@@ -112,11 +114,5 @@ class BlueprintRenderer:
 
     @staticmethod
     def _extract_agent_refs(agents: dict) -> list[str]:
-        """Flatten agent refs from a workflow's agents dict."""
-        refs: list[str] = []
-        for _, ref in agents.items():
-            if isinstance(ref, str):
-                refs.append(ref)
-            elif isinstance(ref, dict):
-                refs.extend(ref.values())
-        return refs
+        """Flatten agent refs from a workflow's agents dict, in declaration order."""
+        return [ref for _, ref in iter_agent_refs(agents, "agents")]
