@@ -15,10 +15,9 @@ agents:
     description: Primary portfolio analyst agent
 workflows:
   main:
-    pattern: sequential_chain
+    pattern: react
     agents:
-      stages:
-        audit: portfolio_analyst
+      agent: portfolio_analyst
 x-pyagent:dns:
   records_files:
     - records.yaml
