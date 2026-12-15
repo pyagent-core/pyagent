@@ -22,7 +22,14 @@ classifiers = [
 dependencies = ["pydantic>=2.7,<3", "pyyaml>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.10"]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=5",
+    "coverage>=7.10",
+    "ruff>=0.5",
+    "mypy>=1.10",
+]
 
 [project.urls]
 Homepage = "https://pyagent.org"
@@ -42,3 +49,7 @@ ignore = ["E501"]
 [tool.ruff.lint.flake8-type-checking]
 # Pydantic evaluates field annotations at runtime.
 runtime-evaluated-base-classes = ["pydantic.BaseModel", "pyagent_conformance.models.base.StrictModel"]
+
+[tool.coverage.run]
+# The crash harness runs code in child processes that end with os._exit.
+patch = ["subprocess", "_exit"]

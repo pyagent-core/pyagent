@@ -381,9 +381,9 @@ packages:
     install: pip install pyagent-conformance
     description: >-
       Behavioral conformance between agent runtimes: normalized events,
-      evidence bundles, deterministic digests, a scenario format, assertions
-      over recorded evidence and pairwise runtime comparison. Not yet
-      published to PyPI; it cannot run a runtime or probe an adapter yet.
+      evidence bundles, deterministic digests, a scenario format, assertions,
+      pairwise runtime comparison, and deterministic fixtures with real crash
+      injection. Not yet published to PyPI; it has no adapter probes yet.
     docs: https://github.com/pyagent-core/pyagent/tree/main/packages/pyagent-conformance
     capabilities:
       - id: EvidenceBundle
@@ -399,7 +399,7 @@ packages:
       - id: ConformanceScenario
         summary: A YAML or JSON scenario that declares a subject, faults, recovery and the assertions to check.
         use_when: ["You want conformance expectations in a reviewable file rather than in test code"]
-        avoid_when: ["You need to run a scenario; the runner is not shipped yet"]
+        avoid_when: ["You need one call that runs a scenario; the runner is not shipped yet"]
         tradeoffs: Loading rejects YAML aliases, duplicate keys, unknown fields and unsupported schema keywords instead of ignoring them.
       - id: evaluate_scenario
         summary: Check a scenario's assertions against recorded evidence; unsupported evidence is a failure, never a pass.
@@ -411,3 +411,8 @@ packages:
         use_when: ["Deciding whether two runtimes made the same policy, effect and recovery decisions"]
         avoid_when: ["You want to compare output text"]
         tradeoffs: Compares terminal state, intent, workflow path, policy, effects, recovery, errors, state isolation and output structure; a runtime cannot become equivalent by omitting evidence.
+      - id: run_with_restarts
+        summary: Run a runtime in a child process, crash it at a declared point, restart it and keep the evidence of every attempt.
+        use_when: ["You need to show that a runtime does not repeat a side effect after a real crash"]
+        avoid_when: ["An in-process exception is enough for your test"]
+        tradeoffs: The runtime under test must use the supplied journal, bank, oracle and recorder; effect counts come from the fake bank, not from a real system.
