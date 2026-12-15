@@ -48,6 +48,9 @@ jobs:
       - name: Build pyagent-swarm
         run: uv build --package pyagent-swarm --out-dir dist/pyagent-swarm
 
+      - name: Build pyagent-conformance
+        run: uv build --package pyagent-conformance --out-dir dist/pyagent-conformance
+
       - name: Build pyagent-all
         run: uv build --package pyagent-all --out-dir dist/pyagent-all
 
@@ -137,6 +140,13 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/pyagent-studio/
+          skip-existing: true
+
+      # Tier 4 — depends on blueprint (needs its own Trusted Publisher on PyPI)
+      - name: Publish pyagent-conformance
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/pyagent-conformance/
           skip-existing: true
 
       # Meta-package last — depends on everything

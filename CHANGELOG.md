@@ -10,6 +10,23 @@ All notable changes to the PyAgent packages are documented here.
 ## [0.2.0] – 2026-06-08
 ## [0.1.0] – 2026-06-07
 
+## [Unreleased]
+
+### Added
+- `pyagent-conformance` (not yet published): behavioral conformance between agent runtimes. Runs a
+  scenario against every installed runtime, records normalized control events, judges sixteen
+  `CONF-*` assertions and compares runtimes pairwise. Includes probes for the PyAgent and LangGraph
+  adapters, governed-effect runtimes that are crashed and restarted for real, JSON/Markdown/JUnit
+  reports and a `pyagent-conformance` command (`validate`, `run`, `compare`, `inspect`, `probes`,
+  `schema`; exit codes 0, 1, 2, 3). Docs: `docs/packages/conformance.md`.
+- `pyagent-blueprint` 0.4.0: an observation boundary on `RuntimeAdapter` — `Capability.RUNTIME_EVENTS`
+  and `Capability.SCRIPTED_MODEL`, `AdapterEvent`/`AdapterEventSink`, `AdapterExecutionContext` and
+  `ScriptedResponses` — plus matching conformance-suite tests. The PyAgent and LangGraph adapters
+  now emit workflow and agent events and answer from a script when one is supplied.
+
+### Changed
+- `pyagent-blueprint` `RuntimeGraph` accepts `workflow_agents`, the agents each workflow runs.
+
 ## [0.1.0] – 2026-11-23 (pyagent-dns)
 
 ### Added

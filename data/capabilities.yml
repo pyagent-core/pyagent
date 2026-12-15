@@ -382,15 +382,18 @@ packages:
     description: >-
       Behavioral conformance between agent runtimes: normalized events,
       evidence bundles, deterministic digests, a scenario format, assertions,
-      pairwise runtime comparison, and deterministic fixtures with real crash
-      injection. Not yet published to PyPI; it has no adapter probes yet.
+      pairwise runtime comparison, deterministic fixtures with real crash
+      injection, probes for the PyAgent and LangGraph adapters, governed-effect
+      runtimes, Markdown/JUnit/JSON reports and the pyagent-conformance command.
+      Not yet published to PyPI; it needs a pyagent-blueprint release with the
+      observation API.
     docs: https://github.com/pyagent-core/pyagent/tree/main/packages/pyagent-conformance
     capabilities:
       - id: EvidenceBundle
         summary: One runtime's normalized events for one scenario, with an order-independent canonical digest.
         use_when: ["You need to compare what two agent runtimes did, not the text they produced"]
         avoid_when: ["You want to score model output quality"]
-        tradeoffs: Only as complete as what the producer records; there are no probes yet, so evidence must be supplied.
+        tradeoffs: Only as complete as what the producer records; a runtime that does not report agent events is observed at the workflow level only, and categories it cannot observe are marked unavailable.
       - id: ControlEvent
         summary: Closed pyagent/control/v1 vocabulary covering lifecycle, authority, effects, recovery and faults.
         use_when: ["Writing a producer of runtime evidence"]
@@ -399,12 +402,12 @@ packages:
       - id: ConformanceScenario
         summary: A YAML or JSON scenario that declares a subject, faults, recovery and the assertions to check.
         use_when: ["You want conformance expectations in a reviewable file rather than in test code"]
-        avoid_when: ["You need one call that runs a scenario; the runner is not shipped yet"]
+        avoid_when: ["You only need to run an adapter once and do not compare runtimes"]
         tradeoffs: Loading rejects YAML aliases, duplicate keys, unknown fields and unsupported schema keywords instead of ignoring them.
       - id: evaluate_scenario
         summary: Check a scenario's assertions against recorded evidence; unsupported evidence is a failure, never a pass.
         use_when: ["Judging evidence bundles from several runtimes against one scenario"]
-        avoid_when: ["You want to execute the runtimes"]
+        avoid_when: ["You want to execute the runtimes; use run_scenario"]
         tradeoffs: Sixteen assertions with stable CONF-* codes; order is read only from causal links, and effect counts are checked against an external ground-truth record.
       - id: compare_all
         summary: Pairwise behavioral comparison of evidence bundles, with named divergences and a consensus summary.
@@ -416,3 +419,18 @@ packages:
         use_when: ["You need to show that a runtime does not repeat a side effect after a real crash"]
         avoid_when: ["An in-process exception is enough for your test"]
         tradeoffs: The runtime under test must use the supplied journal, bank, oracle and recorder; effect counts come from the fake bank, not from a real system.
+      - id: run_scenario
+        summary: Run a scenario against every installed runtime, judge the evidence and write JSON, Markdown and JUnit reports.
+        use_when: ["You want one call, or one CI step, that says whether runtimes kept the same control behavior"]
+        avoid_when: ["You want to score model output quality"]
+        tradeoffs: Blueprint scenarios use a scripted model; behavior scenarios use a fake bank, so a pass says nothing about live models or real systems.
+      - id: pyagent-conformance (CLI)
+        summary: Command line with validate, run, compare, inspect, probes and schema, and exit codes 0, 1, 2 and 3 for conformed, did not conform, invalid input and harness error.
+        use_when: ["Gating a pull request on cross-runtime behavior, with JUnit or Markdown output"]
+        avoid_when: ["You need to compare live model responses"]
+        tradeoffs: Prints verdicts and counts only, never outputs or payloads; evidence files can still be sensitive.
+      - id: RuntimeProbe
+        summary: Turns one runtime into an evidence bundle; GenericProbe works for any RuntimeAdapter, PyAgentProbe and LangGraphProbe know their ordering.
+        use_when: ["Adding a runtime to cross-runtime comparison"]
+        avoid_when: ["Your runtime is not a pyagent-blueprint RuntimeAdapter and not a governed-effect function"]
+        tradeoffs: An adapter without RUNTIME_EVENTS is seen at the workflow level only, so assertions needing agent events report it as unsupported.

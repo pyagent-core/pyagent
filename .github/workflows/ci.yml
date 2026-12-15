@@ -53,6 +53,98 @@ jobs:
           pip install -e "packages/pyagent-conformance[dev]"
       - run: python -m pytest packages/ -v --tb=short
 
+  # ── Stage 2b: Conformance ────────────────────────────────────────────────────
+  # The package must work with only the reference adapters installed: LangGraph
+  # is an optional extra, and nothing here may import it unconditionally.
+  conformance-core:
+    name: Conformance (no LangGraph)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install pytest pytest-asyncio
+          pip install -e packages/pyagent-patterns
+          pip install -e packages/pyagent-router
+          pip install -e packages/pyagent-compress
+          pip install -e packages/pyagent-trace
+          pip install -e packages/pyagent-context
+          pip install -e packages/pyagent-providers
+          pip install -e "packages/pyagent-blueprint[dev]"
+          pip install -e "packages/pyagent-conformance[dev]"
+      - name: LangGraph is not installed
+        run: python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('langgraph') is not None)"
+      - run: python -m pytest packages/pyagent-conformance -v --tb=short
+      # Generated schemas must match the models, and every example must load.
+      - run: python -m pyagent_conformance.schema --check packages/pyagent-conformance/schemas
+      - run: pyagent-conformance validate packages/pyagent-conformance/examples/*/scenario.yaml packages/pyagent-conformance/examples/governed-effect/*.yaml
+      - run: pyagent-conformance probes
+      - run: pyagent-conformance run packages/pyagent-conformance/examples/single-agent-lifecycle/scenario.yaml
+      - run: pyagent-conformance run packages/pyagent-conformance/examples/governed-effect/crash-after-commit.yaml -a native
+
+  conformance-langgraph:
+    name: Conformance (with LangGraph, coverage gate)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install pytest pytest-asyncio
+          pip install -e packages/pyagent-patterns
+          pip install -e packages/pyagent-router
+          pip install -e packages/pyagent-compress
+          pip install -e packages/pyagent-trace
+          pip install -e packages/pyagent-context
+          pip install -e packages/pyagent-providers
+          pip install -e "packages/pyagent-blueprint[dev,langgraph]"
+          pip install -e "packages/pyagent-conformance[dev]"
+      - run: >-
+          python -m pytest packages/pyagent-conformance -v --tb=short
+          --cov=pyagent_conformance --cov-report=term-missing --cov-fail-under=90
+      # The two runtimes must agree on both kinds of scenario.
+      - run: pyagent-conformance run packages/pyagent-conformance/examples/pipeline-cross-runtime/scenario.yaml -o conformance-out/pipeline
+      - run: pyagent-conformance run packages/pyagent-conformance/examples/governed-effect/crash-after-commit.yaml -o conformance-out/crash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-reports
+          path: conformance-out/
+          retention-days: 7
+
+  # A wheel built from the package, installed alone, must run a scenario: no
+  # source tree on the path, and only what the wheel declares as dependencies.
+  conformance-wheel:
+    name: Conformance (wheel install)
+    runs-on: ubuntu-latest
+    needs: lint
+    env:
+      PYTHONPATH: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install build
+          python -m build --wheel --outdir dist packages/pyagent-conformance
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install packages/pyagent-blueprint dist/*.whl
+      - name: Run an example from outside the source tree
+        working-directory: ${{ runner.temp }}
+        run: |
+          examples="$GITHUB_WORKSPACE/packages/pyagent-conformance/examples"
+          venv="$RUNNER_TEMP/venv/bin"
+          "$venv/pyagent-conformance" --version
+          "$venv/pyagent-conformance" probes
+          "$venv/pyagent-conformance" run "$examples/governed-effect/payment-allowed.yaml" -a native
+          "$venv/pyagent-conformance" run "$examples/single-agent-lifecycle/scenario.yaml"
+
   # ── Stage 3a: Benchmark ──────────────────────────────────────────────────────
   benchmark:
     name: Benchmark

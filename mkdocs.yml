@@ -158,6 +158,9 @@ plugins:
           - architecture/blueprint-specification.md
           - guides/blueprint.md
           - packages/blueprint/*.md
+        Conformance:
+          - architecture/conformance.md
+          - packages/conformance.md
         Design Patterns:
           - packages/patterns/index.md
           - packages/patterns/*/*.md
@@ -239,6 +242,11 @@ nav:
     - Contracts & Observability: packages/blueprint/contracts.md
     - CLI: packages/blueprint/cli.md
     - Python API: packages/blueprint/compiler.md
+
+  # ── Conformance (verify that runtimes behave the same) ───────────────────────
+  - Conformance:
+    - Overview: architecture/conformance.md
+    - Package: packages/conformance.md
 
   # ── Design Patterns (flagship: full pattern library) ─────────────────────────
   - Design Patterns:
