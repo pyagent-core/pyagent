@@ -306,7 +306,9 @@ class TestReport:
         assert sorted(p.relative_to(out).as_posix() for p in run.files) == [
             "evidence/eventful.json",
             "evidence/quiet.json",
+            "junit.xml",
             "report.json",
+            "report.md",
         ]
         assert run.report.evidence_files == ("evidence/eventful.json", "evidence/quiet.json")
         written = ConformanceReport.model_validate_json((out / "report.json").read_text())

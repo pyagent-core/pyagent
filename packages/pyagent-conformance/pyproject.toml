@@ -31,6 +31,9 @@ dev = [
     "mypy>=1.10",
 ]
 
+[project.scripts]
+pyagent-conformance = "pyagent_conformance.cli:main"
+
 [project.entry-points."pyagent_conformance.probes"]
 pyagent = "pyagent_conformance.probes.native:PyAgentProbe"
 langgraph = "pyagent_conformance.probes.native:LangGraphProbe"

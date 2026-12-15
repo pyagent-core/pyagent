@@ -68,6 +68,7 @@ def select_adapters(
     adapters: Mapping[str, AdapterFactory] | None,
     probes: Mapping[str, RuntimeProbe] | None,
     runtimes: Mapping[str, str] | None = None,
+    only: Sequence[str] | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """The runtimes to run and, for any asked for but unavailable, why not."""
     chosen = loaded.scenario.adapters
@@ -79,6 +80,8 @@ def select_adapters(
     )
     available = injected | set(installed)
     names = list(chosen.include) if chosen.include else sorted(injected or available)
+    if only:
+        names = list(only)
     names = [n for n in dict.fromkeys(names) if n not in chosen.exclude]
     missing = {n: "the adapter is not installed" for n in names if n not in available}
     return sorted(n for n in names if n in available), missing
@@ -90,6 +93,7 @@ async def run_scenario_async(
     adapters: Mapping[str, AdapterFactory] | None = None,
     probes: Mapping[str, RuntimeProbe] | None = None,
     runtimes: Mapping[str, str] | None = None,
+    only: Sequence[str] | None = None,
     python_path: Sequence[Path] = (),
     timeout: float = DEFAULT_TIMEOUT,
     workspace_root: Path | None = None,
@@ -101,6 +105,7 @@ async def run_scenario_async(
     ``module:function`` targets, found through ``python_path``) and ``probes``
     replace discovery, which is how a runtime that is not installed as a plugin
     (or a deliberately broken one) is put under test.
+    ``only`` narrows the run to the named runtimes.
     With ``output_dir`` the report and each runtime's evidence are written there.
 
     Raises:
@@ -111,7 +116,7 @@ async def run_scenario_async(
         raise ScenarioModeError(f"{scenario.mode} scenarios are not supported by this runner")
 
     names, unavailable = select_adapters(
-        loaded, adapters=adapters, probes=probes, runtimes=runtimes
+        loaded, adapters=adapters, probes=probes, runtimes=runtimes, only=only
     )
     targets = {**discover_governed_runtimes(), **(runtimes or {})}
     reports: dict[str, AdapterReport] = {
