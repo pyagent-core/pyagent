@@ -18,7 +18,7 @@ def iter_agent_refs(
     """Yield ``(dotted path, agent name)`` for every agent ref nested in `value`."""
     if isinstance(value, str):
         yield path, value
-    elif isinstance(value, list):
+    elif isinstance(value, list | tuple):
         for index, item in enumerate(value):
             yield from iter_agent_refs(item, f"{path}.{index}", list_entry=True)
     elif isinstance(value, dict):
