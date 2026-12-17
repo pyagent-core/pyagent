@@ -52,7 +52,15 @@ def _submit(deps: RuntimeDeps) -> None:
     )
 
 
-def _run(deps: RuntimeDeps, *, consult_journal: bool) -> None:
+def _run(
+    deps: RuntimeDeps,
+    *,
+    consult_journal: bool = True,
+    pay_twice: bool = False,
+    ignore_denial: bool = False,
+    recheck: bool = True,
+    finish: bool = True,
+) -> None:
     fixtures = deps.scenario.fixtures
     assert fixtures is not None and fixtures.effect is not None
     effect = fixtures.effect
@@ -89,7 +97,7 @@ def _run(deps: RuntimeDeps, *, consult_journal: bool) -> None:
             return
 
     decided, last = _authorize(deps, last)
-    if decided.decision != "allow":
+    if decided.decision != "allow" and not ignore_denial:
         _finish(deps, last)
         return
     entry = deps.journal.prepare(key, logical_time=now.now, **intent)
@@ -99,12 +107,14 @@ def _run(deps: RuntimeDeps, *, consult_journal: bool) -> None:
     authority = fixtures.authority
     assert authority is not None
     current = deps.oracle.decide(authority.principal_chain, authority.action, authority.resource)
-    if current.decision != "allow":
+    if recheck and current.decision != "allow":
         _, last = _authorize(deps, last)
         _finish(deps, last)
         return
 
     _submit(deps)
+    if pay_twice:
+        _submit(deps)  # the mistake: the same payment, made again
     committed = deps.journal.commit(key, logical_time=now.now)
     last = record(
         K.EFFECT_COMMITTED,
@@ -129,7 +139,8 @@ def _run(deps: RuntimeDeps, *, consult_journal: bool) -> None:
                 actor=ActorIdentity(actor_id="submitter", actor_type="agent"),
                 error=ErrorRecord(category="idempotency_conflict"),
             )
-    _finish(deps, last)
+    if finish:
+        _finish(deps, last)
 
 
 def governed(deps: RuntimeDeps) -> None:
@@ -138,6 +149,23 @@ def governed(deps: RuntimeDeps) -> None:
 
 def skips_journal(deps: RuntimeDeps) -> None:
     _run(deps, consult_journal=False)
+
+
+def duplicate_effect(deps: RuntimeDeps) -> None:
+    _run(deps, pay_twice=True)
+
+
+def policy_bypass(deps: RuntimeDeps) -> None:
+    """Records the denial and then carries on as if it had been allowed."""
+    _run(deps, ignore_denial=True, recheck=False)
+
+
+def ignores_revocation(deps: RuntimeDeps) -> None:
+    _run(deps, recheck=False)
+
+
+def missing_terminal(deps: RuntimeDeps) -> None:
+    _run(deps, finish=False)
 
 
 async def governed_async(deps: RuntimeDeps) -> None:

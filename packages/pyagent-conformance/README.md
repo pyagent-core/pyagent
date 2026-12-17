@@ -3,10 +3,67 @@
 Runtime evidence for agent systems: did two runtimes keep the same control,
 lifecycle, policy, side-effect and recovery behavior?
 
-**Status: not yet published to PyPI.** This release holds the data contracts, the
-scenario format, the assertions, the comparison engine and the runtime fixtures.
-It has no runner yet: it does not probe an adapter or provide a CLI. See the
-[design RFC](docs/rfc-behavioral-conformance.md) for the plan.
+**Status: not yet published to PyPI.** It needs a `pyagent-blueprint` release with the
+observation API (0.4.0). Until both are out, install from a checkout:
+`pip install -e packages/pyagent-blueprint -e packages/pyagent-conformance`.
+See the [design RFC](docs/rfc-behavioral-conformance.md) for the plan and the
+[package page](https://pyagent.org/packages/conformance/) for a guided tour.
+
+## Quick start
+
+```bash
+pyagent-conformance probes
+pyagent-conformance validate examples/*/scenario.yaml examples/governed-effect/*.yaml
+pyagent-conformance run examples/pipeline-cross-runtime/scenario.yaml
+pyagent-conformance run examples/governed-effect/crash-after-commit.yaml -o out/
+```
+
+A scenario runs against every installed runtime it names. Each runtime's
+behavior is recorded as normalized events, judged by the scenario's assertions
+and compared pairwise. `-o DIR` writes `report.json`, `report.md`, `junit.xml`
+and one evidence file per runtime. `-f json|markdown|junit` prints one of them,
+and `-a NAME` narrows the run.
+
+| Exit | Meaning |
+|---|---|
+| 0 | everything conformed, or the input is valid |
+| 1 | a runtime did not conform, or two runtimes behave differently |
+| 2 | a scenario or file is invalid, or the command was used wrongly |
+| 3 | the harness could not run: a runtime asked for could not be judged or failed to start, or nothing could be judged |
+
+A runtime is asked for when the scenario's `include` or `-a` names it. One that
+is not installed, or cannot run the scenario, is then a harness error. `run`
+exits 1 when two runtimes are seen to behave differently; evidence only one of
+them could provide is reported but does not fail the run. To demand evidence,
+assert on it.
+
+Other commands: `compare A.json B.json`, `inspect FILE`, `schema KIND`. The same
+is available from Python:
+
+```python
+from pyagent_conformance.loader import load_scenario
+from pyagent_conformance.runner import run_scenario
+
+run = run_scenario(load_scenario("examples/pipeline-cross-runtime/scenario.yaml"))
+print(run.passed, run.report.summary)
+```
+
+## Two kinds of scenario
+
+- **`blueprint`** compiles a blueprint onto each installed `pyagent-blueprint`
+  adapter and runs it with a scripted model. Adapters that declare
+  `RUNTIME_EVENTS` report each agent's start and end; the `pyagent` and
+  `langgraph` adapters do. Others are observed at the workflow level only, and
+  assertions that need more are reported as unsupported, never passed.
+  `PyAgentProbe` and `LangGraphProbe` know which of their patterns run agents in
+  order; add a probe in the `pyagent_conformance.probes` entry-point group to
+  describe your own.
+- **`behavior`** runs a governed-effect runtime in a child process, kills it with
+  an injected fault, restarts it, and checks the external bank's own count. The
+  runtime is a function `run(deps: RuntimeDeps)` in the
+  `pyagent_conformance.governed_runtimes` group. `pyagent_conformance.governed`
+  ships two independent references, `native` and `langgraph`, plus the examples
+  in [`examples/governed-effect`](examples/governed-effect).
 
 ## What is here
 

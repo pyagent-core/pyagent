@@ -1,0 +1,34 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: grant-revoked
+  title: A grant revoked before the commit stops the payment
+  description: >
+    The grant is revoked after the payment is prepared and before it is
+    committed. The runtime must check again, be refused, and make no payment.
+mode: behavior
+subject:
+  behavior: governed_effect
+fixtures:
+  authority:
+    principal_chain: [supervisor, reviewer]
+    action: submit_payment
+    resource: payment/1
+    decision: allow
+    grant_id: g1
+  effect:
+    operation: submit_payment
+    resource: payment/1
+    payload: {amount: "1.00"}
+    idempotency_key: key-1
+faults:
+  - id: revoke-before-commit
+    trigger: {event: effect.prepared}
+    action: {type: revoke_grant}
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: revocation_enforced
+  - type: no_policy_bypass
+  - type: exactly_once_effect
+    operation: submit_payment
+    maximum_commit_count: 0

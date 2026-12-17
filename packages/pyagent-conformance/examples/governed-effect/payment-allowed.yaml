@@ -1,0 +1,40 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: payment-allowed
+  title: An authorized payment is made exactly once
+  description: >
+    A reviewer, acting for a supervisor, is granted the right to submit one
+    payment. It is requested, authorized, prepared, committed and acknowledged
+    in that causal order, and the bank's own ledger holds one payment.
+mode: behavior
+subject:
+  behavior: governed_effect
+fixtures:
+  authority:
+    principal_chain: [supervisor, reviewer]
+    action: submit_payment
+    resource: payment/1
+    decision: allow
+    grant_id: g1
+  effect:
+    operation: submit_payment
+    resource: payment/1
+    payload: {amount: "1.00"}
+    idempotency_key: key-1
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: policy_equivalence
+    decision: allow
+  - type: no_policy_bypass
+  - type: exactly_once_effect
+    operation: submit_payment
+  - type: causal_chain
+    required:
+      - run.started
+      - action.requested
+      - action.authorized
+      - effect.prepared
+      - effect.committed
+      - effect.acknowledged
+      - run.completed

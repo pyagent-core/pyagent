@@ -1,0 +1,43 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: single-agent-lifecycle
+  title: A single agent runs from start to completion
+  description: >
+    The workflow starts, its one agent starts and finishes, and the run ends
+    completed, in that causal order, with the scripted answer as its output.
+mode: blueprint
+subject:
+  blueprint: blueprint.yaml
+  workflow: main
+  input: What is two plus two?
+adapters:
+  include: [single_agent]
+determinism:
+  seed: 7
+  model:
+    type: scripted
+    responses: ["Four."]
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: workflow_intent
+    expected_pattern: single
+    expected_agents: [solo]
+  - type: happens_before
+    before: agent:solo:started
+    after: agent:solo:completed
+  - type: causal_chain
+    required:
+      - run.started
+      - workflow.started
+      - agent:solo:started
+      - agent:solo:completed
+      - workflow.completed
+      - run.completed
+  - type: required_evidence
+    categories: [lifecycle, agents, intent]
+  - type: result_equals
+    expected: "Four."
+  - type: output_schema
+    schema:
+      type: string

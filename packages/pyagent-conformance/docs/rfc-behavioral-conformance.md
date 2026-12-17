@@ -1,6 +1,6 @@
 # RFC: behavioral conformance for PyAgent runtimes
 
-Status: accepted for implementation. The data contracts (PR 1), the scenario format, assertions and comparison engine (PR 3) and the runtime fixtures (PR 4) exist today. There is no runner or probe yet.
+Status: implemented in the first release. The data contracts, scenario format, assertions, comparison engine, runtime fixtures, probes for the PyAgent and LangGraph adapters, governed-effect runtimes, reports and the `pyagent-conformance` command exist. Not yet published to PyPI; it waits for a `pyagent-blueprint` release with the observation API.
 
 ## Problem
 

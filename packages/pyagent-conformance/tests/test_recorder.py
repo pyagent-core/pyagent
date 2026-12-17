@@ -165,3 +165,21 @@ def test_logical_clock() -> None:
 def test_derived_ids_are_stable_and_distinct() -> None:
     assert derive_id("x", "a", 1) == derive_id("x", "a", 1) != derive_id("x", "a", 2)
     assert effect_id_for("k").startswith("effect-") and effect_id_for("k") != effect_id_for("j")
+
+
+class TestRunIndex:
+    def test_the_first_run_keeps_its_id_and_later_runs_get_their_own(self) -> None:
+        from pyagent_conformance.runtime import run_id_for
+
+        assert run_id_for("s", "a") == run_id_for("s", "a", 1)
+        ids = {run_id_for("s", "a", n) for n in range(1, 5)}
+        assert len(ids) == 4
+
+    def test_begin_run_starts_a_new_run_in_the_same_log(self) -> None:
+        recorder = EvidenceRecorder(scenario_id="s", adapter_name="a")
+        first = recorder.record(EventKind.RUN_STARTED)
+        second_run = recorder.begin_run(2)
+        second = recorder.record(EventKind.RUN_STARTED)
+        assert first.run.run_id != second.run.run_id == second_run.run_id
+        assert (first.event_id, second.event_id) == ("ev-000000", "ev-000001")
+        assert second.run.attempt == 1

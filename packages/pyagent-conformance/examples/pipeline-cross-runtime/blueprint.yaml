@@ -1,0 +1,22 @@
+api_version: pyagent/v1
+metadata:
+  name: draft-and-review
+  version: 0.1.0
+  description: A writer drafts and a reviewer revises
+providers:
+  primary:
+    model: mock
+agents:
+  writer:
+    prompt: "Write a short draft."
+    provider: primary
+  reviewer:
+    prompt: "Revise the draft."
+    provider: primary
+workflows:
+  main:
+    pattern: pipeline
+    agents:
+      stages:
+        writer: writer
+        reviewer: reviewer

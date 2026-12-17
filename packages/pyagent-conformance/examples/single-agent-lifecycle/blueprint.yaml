@@ -1,0 +1,17 @@
+api_version: pyagent/v1
+metadata:
+  name: single-agent
+  version: 0.1.0
+  description: One agent answering one request
+providers:
+  primary:
+    model: mock
+agents:
+  solo:
+    prompt: "Answer the question."
+    provider: primary
+workflows:
+  main:
+    pattern: single
+    agents:
+      agent: solo

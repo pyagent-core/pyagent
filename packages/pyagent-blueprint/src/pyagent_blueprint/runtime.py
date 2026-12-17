@@ -19,6 +19,7 @@ class RuntimeGraph:
         workflows: Mapping of workflow name → compiled Pattern.
         agents: Mapping of agent name → Agent instance.
         metadata: Blueprint metadata dict.
+        workflow_agents: Mapping of workflow name → the agent names it declares.
     """
 
     def __init__(
@@ -26,10 +27,12 @@ class RuntimeGraph:
         workflows: dict[str, Pattern],
         agents: dict[str, Agent] | None = None,
         metadata: dict[str, Any] | None = None,
+        workflow_agents: dict[str, tuple[str, ...]] | None = None,
     ) -> None:
         self._workflows = workflows
         self._agents = agents or {}
         self._metadata = metadata or {}
+        self._workflow_agents = workflow_agents or {}
 
     # -- Hook-wiring convenience methods --
 
@@ -118,6 +121,11 @@ class RuntimeGraph:
             },
             "agents": list(self._agents.keys()),
         }
+
+    @property
+    def workflow_agents(self) -> dict[str, tuple[str, ...]]:
+        """The agent names each workflow declares, as written in the blueprint."""
+        return dict(self._workflow_agents)
 
     @property
     def workflow_names(self) -> list[str]:

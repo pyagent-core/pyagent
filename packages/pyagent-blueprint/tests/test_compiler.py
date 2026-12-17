@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,15 @@ async def test_compile_pipeline_runnable() -> None:
     result = await graph.run("research", "Explain quantum computing")
     assert isinstance(result.output, str)
     assert len(result.output) > 0
+
+
+@pytest.mark.asyncio
+async def test_compiled_graph_can_be_deep_copied() -> None:
+    graph = BlueprintCompiler().compile(load_blueprint(FIXTURES / "research_agent.yaml"))
+
+    copied = copy.deepcopy(graph)
+
+    assert (await copied.run("research", "Explain quantum computing")).output
 
 
 def test_compile_supervisor() -> None:

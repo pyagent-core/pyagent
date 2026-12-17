@@ -19,7 +19,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Typing :: Typed",
 ]
-dependencies = ["pydantic>=2.7,<3", "pyyaml>=6.0"]
+dependencies = ["pydantic>=2.7,<3", "pyyaml>=6.0", "pyagent-blueprint>=0.4.0"]
 
 [project.optional-dependencies]
 dev = [
@@ -30,6 +30,17 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
 ]
+
+[project.scripts]
+pyagent-conformance = "pyagent_conformance.cli:main"
+
+[project.entry-points."pyagent_conformance.probes"]
+pyagent = "pyagent_conformance.probes.native:PyAgentProbe"
+langgraph = "pyagent_conformance.probes.native:LangGraphProbe"
+
+[project.entry-points."pyagent_conformance.governed_runtimes"]
+native = "pyagent_conformance.governed.native:run"
+langgraph = "pyagent_conformance.governed.langgraph:run"
 
 [project.urls]
 Homepage = "https://pyagent.org"

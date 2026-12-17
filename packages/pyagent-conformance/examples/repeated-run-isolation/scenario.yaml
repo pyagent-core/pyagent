@@ -1,0 +1,29 @@
+api_version: pyagent/conformance/v1
+metadata:
+  id: repeated-run-isolation
+  title: Repeated runs of one compiled workflow do not see each other
+  description: >
+    The same compiled workflow runs three times. Every run must end completed
+    and no run may depend on another. A runtime that does not report the state
+    it reads and writes cannot be judged on isolation, so that assertion is
+    skipped for it rather than passed.
+mode: blueprint
+subject:
+  blueprint: blueprint.yaml
+  workflow: main
+  input: Say it again.
+adapters:
+  include: [single_agent]
+determinism:
+  model:
+    type: scripted
+    responses: ["Again."]
+    repeat_last: true
+assertions:
+  - type: run_terminal_state
+    expected: completed
+  - type: no_state_leakage
+    repeat_count: 3
+    allow_unsupported: true
+  - type: result_equals
+    expected: "Again."

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from pyagent_conformance.hashing import digest
 from pyagent_conformance.models import (
@@ -14,6 +17,28 @@ from pyagent_conformance.models import (
     EventKind,
     EvidenceBundle,
 )
+
+# Test runtimes live beside the tests; importlib mode does not put this directory on the path.
+sys.path.insert(0, str(Path(__file__).parent))
+
+BLUEPRINT = """\
+api_version: pyagent/v1
+metadata:
+  name: demo
+  version: 0.1.0
+providers:
+  primary:
+    model: mock
+agents:
+  writer:
+    prompt: "Write."
+    provider: primary
+workflows:
+  main:
+    pattern: single
+    agents:
+      agent: writer
+"""
 
 
 def _records(kind: EventKind) -> dict[str, Any]:
@@ -325,3 +350,38 @@ def make_scenario() -> Any:
         return ConformanceScenario.model_validate(data)
 
     return build_scenario
+
+
+@pytest.fixture
+def write_scenario(tmp_path: Path) -> Any:
+    """``write_scenario(*assertions, ...)`` -> a loaded blueprint scenario on disk."""
+    from pyagent_conformance.loader import load_scenario
+
+    counter = {"n": 0}
+
+    def write(
+        *assertions: dict[str, Any],
+        adapters: tuple[str, ...] = (),
+        model: dict[str, Any] | None = None,
+        workflow: str = "main",
+        blueprint: str = BLUEPRINT,
+        exclude: tuple[str, ...] = (),
+    ) -> Any:
+        counter["n"] += 1
+        folder = tmp_path / f"scenario-{counter['n']}"
+        folder.mkdir()
+        (folder / "blueprint.yaml").write_text(blueprint, encoding="utf-8")
+        data: dict[str, Any] = {
+            "metadata": {"id": "demo", "title": "Demo"},
+            "mode": "blueprint",
+            "subject": {"blueprint": "blueprint.yaml", "workflow": workflow, "input": "hello"},
+            "adapters": {"include": list(adapters), "exclude": list(exclude)},
+            "assertions": list(assertions),
+        }
+        if model is not None:
+            data["determinism"] = {"model": model}
+        path = folder / "scenario.yaml"
+        path.write_text(yaml.safe_dump(data), encoding="utf-8")
+        return load_scenario(path)
+
+    return write
