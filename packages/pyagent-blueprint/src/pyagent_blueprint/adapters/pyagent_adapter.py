@@ -83,6 +83,9 @@ class _ScriptableLLM:
         return await self._inner(messages)  # type: ignore[no-any-return]
 
     def __getattr__(self, name: str) -> Any:
+        # copy and pickle look these up before `_inner` exists, or on this object.
+        if name == "_inner" or name.startswith("__"):
+            raise AttributeError(name)
         return getattr(self._inner, name)
 
 
