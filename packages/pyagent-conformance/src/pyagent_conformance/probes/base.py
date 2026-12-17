@@ -44,7 +44,8 @@ class RuntimeProbe(ABC):
         """Why this runtime cannot run the scenario at all, or ``None`` if it can.
 
         A runtime that cannot be judged is reported as unsupported. It is not
-        failed, and it is not compared.
+        failed, and it is not compared. If the run asked for it by name, that
+        is also a harness error.
         """
         return None
 

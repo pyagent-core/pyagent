@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,27 @@ class TestRun:
         assert code == 3
         assert "nothing could be judged" in err
         assert "not judged: the adapter is not installed" in out
+
+    def test_one_missing_runtime_is_exit_three_though_the_others_pass(self) -> None:
+        code, out, _ = invoke("run", PAYMENT, "-a", "native", "-a", "ghost")
+        assert code == 3
+        assert "PASS  CONF-EFF-001 [native]" in out
+        assert "ERROR ghost: the adapter is not installed" in out
+
+    @pytest.mark.parametrize("format_", ["json", "junit", "markdown"])
+    def test_saving_files_leaves_stdout_holding_only_the_document(
+        self, format_: str, tmp_path: Path
+    ) -> None:
+        code, out, err = invoke(
+            "run", PAYMENT, "-a", "native", "-f", format_, "-o", str(tmp_path / "out")
+        )
+        assert code == 0
+        assert "wrote" not in out
+        assert "wrote" in err
+        if format_ == "json":
+            json.loads(out)
+        elif format_ == "junit":
+            ET.fromstring(out)
 
     def test_an_invalid_scenario_is_exit_two(self, tmp_path: Path) -> None:
         bad = tmp_path / "bad.yaml"

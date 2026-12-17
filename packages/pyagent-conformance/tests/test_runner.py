@@ -169,6 +169,21 @@ class TestBrokenRuntimesAreCaught:
         assert not pair.equivalent
         assert any("agents:single" in d.message for d in pair.divergences)
 
+    def test_runtimes_that_behave_differently_do_not_pass(self, write_scenario: Any) -> None:
+        loaded = write_scenario(RUN, adapters=("eventful_drops_an_agent", "eventful_two"))
+        run = run_scenario(
+            loaded, adapters=factories(fakes.EventfulDropsAnAgent, fakes.EventfulTwoAgents)
+        )
+        assert run.report.summary.failed == 0  # no assertion notices, only the comparison
+        assert run.diverged
+        assert not run.passed
+
+    def test_missing_evidence_alone_is_not_different_behavior(self, write_scenario: Any) -> None:
+        loaded = write_scenario(RUN, adapters=("eventful", "quiet"))
+        run = run_scenario(loaded, adapters=factories(fakes.Eventful, fakes.Quiet))
+        assert not run.diverged
+        assert run.passed
+
     def test_a_runtime_that_reports_less_does_not_disagree_about_intent(
         self, write_scenario: Any
     ) -> None:
@@ -198,15 +213,14 @@ class TestSelection:
         assert names == ["eventful"]
         assert missing == {"ghost": "the adapter is not installed"}
 
-    def test_an_adapter_asked_for_but_missing_is_reported_unsupported(
-        self, write_scenario: Any
-    ) -> None:
+    def test_a_runtime_asked_for_but_missing_is_a_harness_error(self, write_scenario: Any) -> None:
         run = run_scenario(
             write_scenario(RUN, adapters=("eventful", "ghost")), adapters=factories(fakes.Eventful)
         )
         ghost = next(a for a in run.report.adapters if a.name == "ghost")
         assert (ghost.supported, ghost.reason) == (False, "the adapter is not installed")
-        assert run.passed  # an unavailable runtime is reported, not failed
+        assert run.errors == {"ghost": "the adapter is not installed"}
+        assert not run.passed
 
     def test_an_unsupported_runtime_is_neither_judged_nor_compared(
         self, write_scenario: Any
@@ -222,6 +236,15 @@ class TestSelection:
         assert "SCRIPTED_MODEL" in quiet.reason
         assert set(run.bundles) == {"eventful"}
         assert not run.report.pairwise_comparisons
+        assert set(run.errors) == {"quiet"}  # the scenario names it, so it must be judged
+        assert not run.passed
+
+    def test_a_runtime_nobody_named_may_refuse_the_scenario(self, write_scenario: Any) -> None:
+        loaded = write_scenario(RUN, model={"type": "scripted", "responses": ["x"]})
+        run = run_scenario(loaded, adapters=factories(fakes.Eventful, fakes.Quiet))
+        assert set(run.bundles) == {"eventful"}
+        assert not run.errors
+        assert run.passed
 
     def test_nothing_to_judge_is_not_a_pass(self, write_scenario: Any) -> None:
         run = run_scenario(write_scenario(RUN, adapters=("ghost",)))
@@ -271,7 +294,7 @@ class TestHarnessErrors:
         loaded = write_scenario(RUN, adapters=("eventful",))
         run = run_scenario(loaded, probes={"eventful": Refuses("eventful", fakes.Eventful)})
         assert run.report.adapters[0].reason == "not today"
-        assert not run.errors
+        assert run.errors == {"eventful": "not today"}
 
 
 class TestReport:

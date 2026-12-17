@@ -75,6 +75,15 @@ def compare_pair(
     )
 
 
+def behavior_differs(pair: PairwiseComparison) -> bool:
+    """Whether the two were seen to behave differently.
+
+    A pair that differs only in what one side could not observe is not
+    equivalent either, but nothing shows the behavior itself differed.
+    """
+    return any(d.category != UNAVAILABLE for d in pair.divergences)
+
+
 def compare_all(bundles: Mapping[str, EvidenceBundle]) -> tuple[PairwiseComparison, ...]:
     """Every pair of adapters, in name order. Fewer than two adapters yields none."""
     return tuple(

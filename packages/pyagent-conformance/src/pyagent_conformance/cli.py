@@ -6,9 +6,13 @@ Exit codes, the same for every command:
 0     everything conformed (or the input is valid)
 1     a runtime did not conform, or two runtimes behave differently
 2     a scenario or file is invalid, or the command was used wrongly
-3     the harness could not run: a runtime failed to start, or nothing could
-      be judged
+3     the harness could not run: a runtime asked for could not be judged or
+      failed to start, or nothing could be judged
 ====  =====================================================================
+
+``run`` exits 1 when two runtimes are seen to behave differently. Evidence only
+one of them could provide is reported, and fails ``compare``, but not ``run``:
+an assertion is how a scenario demands evidence.
 
 Nothing is printed that the report does not already hold: verdicts, messages
 and counts. Never an output, a payload or a secret.
@@ -232,11 +236,15 @@ def _run(args: argparse.Namespace, console: _Console) -> int:
     else:
         console.say(_render_run(run, console))
     if args.output_dir:
-        console.say(f"wrote {len(run.files)} file(s) to {args.output_dir}")
+        note = f"wrote {len(run.files)} file(s) to {args.output_dir}"
+        if args.format == "text":
+            console.say(note)
+        elif not console.quiet:
+            console.warn(note)
 
+    if not run.bundles:
+        console.warn("nothing could be judged: no requested runtime ran")
     if run.errors or not run.bundles:
-        if not run.bundles and not run.errors:
-            console.warn("nothing could be judged: no requested runtime is installed")
         return EXIT_HARNESS
     return EXIT_OK if run.passed else EXIT_NONCONFORMING
 

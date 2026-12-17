@@ -10,7 +10,9 @@ import pytest
 
 pytest.importorskip("langgraph")
 
+from pyagent_conformance.comparison import UNAVAILABLE
 from pyagent_conformance.loader import load_scenario
+from pyagent_conformance.models import Divergence
 from pyagent_conformance.reports import (
     JUNIT_FILE,
     MARKDOWN_FILE,
@@ -109,6 +111,22 @@ class TestJUnit:
         failures = root.findall(".//failure")
         assert {f.get("type") for f in failures} >= {"CONF-EFF-001", "divergence"}
         assert int(root.get("failures", 0)) == len(failures)
+
+    def test_a_pair_that_only_lacks_evidence_is_skipped_not_failed(
+        self, passing: ConformanceReport
+    ) -> None:
+        pair = passing.pairwise_comparisons[0]
+        gap = Divergence(category=UNAVAILABLE, message="native did not provide agents evidence")
+        report = passing.model_copy(
+            update={
+                "pairwise_comparisons": (
+                    pair.model_copy(update={"equivalent": False, "divergences": (gap,)}),
+                )
+            }
+        )
+        root = ET.fromstring(report_junit(report))
+        assert root.get("failures") == "0"
+        assert "agents evidence" in root.find(".//skipped").get("message", "")  # type: ignore[union-attr]
 
     def test_statuses_map_to_junit_elements(self, passing: ConformanceReport) -> None:
         results = tuple(

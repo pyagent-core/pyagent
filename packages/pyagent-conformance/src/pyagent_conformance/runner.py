@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pyagent_conformance.assertions import evaluate_scenario
-from pyagent_conformance.comparison import compare_all, summarize_consensus
+from pyagent_conformance.comparison import behavior_differs, compare_all, summarize_consensus
 from pyagent_conformance.hashing import digest
 from pyagent_conformance.models import (
     AdapterReport,
@@ -56,10 +56,17 @@ class ScenarioRun:
     files: tuple[Path, ...] = ()
 
     @property
+    def diverged(self) -> bool:
+        """Some pair of runtimes was seen to behave differently."""
+        return any(behavior_differs(pair) for pair in self.report.pairwise_comparisons)
+
+    @property
     def passed(self) -> bool:
-        """At least one runtime was judged, and none failed or errored."""
+        """Every runtime asked for ran and was not failed, and none behaved differently."""
         summary = self.report.summary
-        return bool(self.bundles) and not (self.errors or summary.failed or summary.errored)
+        return bool(self.bundles) and not (
+            self.errors or summary.failed or summary.errored or self.diverged
+        )
 
 
 def select_adapters(
@@ -119,12 +126,13 @@ async def run_scenario_async(
         loaded, adapters=adapters, probes=probes, runtimes=runtimes, only=only
     )
     targets = {**discover_governed_runtimes(), **(runtimes or {})}
+    asked_for = set(only or scenario.adapters.include)
     reports: dict[str, AdapterReport] = {
         name: AdapterReport(name=name, supported=False, reason=reason)
         for name, reason in unavailable.items()
     }
     bundles: dict[str, EvidenceBundle] = {}
-    errors: dict[str, str] = {}
+    errors: dict[str, str] = dict(unavailable)
 
     for name in names:
         probe = (probes or {}).get(name) or (
@@ -135,6 +143,8 @@ async def run_scenario_async(
         reason = probe.unsupported_reason(loaded)
         if reason:
             reports[name] = AdapterReport(name=name, supported=False, reason=reason)
+            if name in asked_for:
+                errors[name] = reason
             continue
         options = ProbeOptions(
             workspace=workspace_root / evidence_filename(name).split("/")[-1].removesuffix(".json")

@@ -2,7 +2,8 @@
 
 One test suite per runtime, one test case per assertion, plus a suite for the
 pairwise comparisons. ``fail`` is a failure, ``error`` is an error, ``skip`` is
-skipped, and ``warn`` passes with a note.
+skipped, and ``warn`` passes with a note. A pair seen to behave differently is a
+failure; one that only lacks evidence is skipped.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from pyagent_conformance.comparison import behavior_differs
 from pyagent_conformance.reports.text import clean
 
 if TYPE_CHECKING:
@@ -89,9 +91,13 @@ def report_junit(report: ConformanceReport) -> str:
             if pair.equivalent:
                 counts["ok"] += 1
                 continue
-            counts["failure"] += 1
             detail = "; ".join(f"{d.category}: {d.message}" for d in pair.divergences)
-            ET.SubElement(case, "failure", message=_text(detail), type="divergence")
+            if behavior_differs(pair):
+                counts["failure"] += 1
+                ET.SubElement(case, "failure", message=_text(detail), type="divergence")
+            else:
+                counts["skipped"] += 1
+                ET.SubElement(case, "skipped", message=_text(f"not fully compared: {detail}"))
         _finish(suite, sum(counts.values()), counts, totals)
 
     for key, value in totals.items():

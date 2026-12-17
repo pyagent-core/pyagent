@@ -29,7 +29,13 @@ and `-a NAME` narrows the run.
 | 0 | everything conformed, or the input is valid |
 | 1 | a runtime did not conform, or two runtimes behave differently |
 | 2 | a scenario or file is invalid, or the command was used wrongly |
-| 3 | the harness could not run, or nothing could be judged |
+| 3 | the harness could not run: a runtime asked for could not be judged or failed to start, or nothing could be judged |
+
+A runtime is asked for when the scenario's `include` or `-a` names it. One that
+is not installed, or cannot run the scenario, is then a harness error. `run`
+exits 1 when two runtimes are seen to behave differently; evidence only one of
+them could provide is reported but does not fail the run. To demand evidence,
+assert on it.
 
 Other commands: `compare A.json B.json`, `inspect FILE`, `schema KIND`. The same
 is available from Python:
