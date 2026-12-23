@@ -9,9 +9,9 @@ Same workload in three configurations, one fixed token budget, measured on this 
 
 | Configuration | Status | Input tokens | Output tokens | Total tokens | Model steps | Tasks created | Max depth | Wall-clock (s) | Within budget |
 |---|---|---|---|---|---|---|---|---|---|
-| single-agent | succeeded | 417 | 42 | 459 | 3 | 1 | 0 | 0.000 | yes |
-| flat-team | succeeded | 571 | 58 | 629 | 4 | 4 | 1 | 0.001 | yes |
-| recursive | succeeded | 421 | 42 | 463 | 3 | 3 | 2 | 0.000 | yes |
+| single-agent | succeeded | 417 | 42 | 459 | 3 | 1 | 0 | 0.001 | yes |
+| flat-team | succeeded | 571 | 58 | 629 | 4 | 4 | 1 | 0.003 | yes |
+| recursive | succeeded | 421 | 42 | 463 | 3 | 3 | 2 | 0.003 | yes |
 
 ## What the numbers say
 
